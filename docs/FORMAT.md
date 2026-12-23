@@ -23,3 +23,5 @@ One file = one piece. A `.qin` file holds everything a 減字譜 (jianzipu) glyp
 | Header comments read by the checker | `# 主音 F`, `# 變音 E Bb` | tonic; extra allowed notes |
 
 `python qin/tojzp.py piece.qin` prints the 文字譜 words each 減字 glyph abbreviates.
+
+**Long bars.** A bar with one length over 2 s is a free-meter closing bar: its cells are spaced 1/n s apart and the last note rings for the rest of the bar. For even spacing over a long bar, give one length per beat (`1.5+1.5 | …`).
