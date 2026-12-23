@@ -1,3 +1,7 @@
 __pycache__/
 *.wav
 *.mp3
+corpus/
+drafts/
+*.pt
+.pytest_cache/
