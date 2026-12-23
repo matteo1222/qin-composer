@@ -20,7 +20,7 @@ The same pitch can be played on several strings, at several 徽 positions, stopp
 | 1 | Constrained generation: write → parse → check → rewrite | done (`examples/stage1`) |
 | 2 | A composing model trained on real pieces, plus a critic that keeps the best drafts | first version done (`examples/stage2`) |
 | 2b | Learn the listener's taste from A/B picks (`tools/learn_taste.py`) | needs picks |
-| 3 | Optional audio model (ACE-Step 1.5) that re-renders the synth in a real timbre | later |
+| 3 | Optional audio model (ACE-Step 1.5) that re-voices the synth (`tools/timbre.py`) | runs on a CPU, not judged by ear yet; no guqin fine-tuning |
 
 ## Data plan
 
