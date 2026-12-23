@@ -18,6 +18,7 @@ def check(path):
     opens=P['open'];mode={o%12 for o in opens}|extra
     if len({o%12 for o in opens})!=5:warns.append(f'定弦有 {len({o%12 for o in opens})} 個音名，不是五聲；調式檢查只用定弦的音')
     ev=sorted(P['ev'],key=lambda e:e['t']);out,offpitch=[],[]
+    if not ev:return dict(ok=False,errors=['譜裡沒有任何音'],warnings=[],info={})
     for e in ev:
         m_=e.get('m',opens[e['s']-1]+e['p']);r=round(m_);e['_m']=m_
         if abs(m_-r)>.3 and e['how']!='h':offpitch.append(e)
@@ -35,6 +36,11 @@ def check(path):
     stopped=[e for e in ev if e['how'] not in('h',) and e['p']>0]
     byt={}
     for e in stopped:byt.setdefault(round(e['t'],3),[]).append(e)
+    allt={}
+    for e in ev:allt.setdefault(round(e['t'],3),[]).append(e)
+    for t,g in allt.items():
+        ss=[x['s'] for x in g if x['how']!='u']
+        if len(ss)!=len(set(ss)):errs.append(f'第 {g[0]["line"]} 行：同一條弦同時彈兩個音')
     for t,g in byt.items():
         if len(g)>1 and max(pos(x['p']) for x in g)-min(pos(x['p']) for x in g)>.12:errs.append(f'第 {g[0]["line"]} 行：同時按兩個音相距太遠，一隻左手按不到')
     for a,b in zip(stopped,stopped[1:]):
@@ -42,7 +48,8 @@ def check(path):
         if dt>0 and d/dt>1.6 and d>.08:warns.append(f'第 {b["line"]} 行：左手 {dt:.2f} 秒內移動 {d:.2f} 弦長，太快')
     # ending and shape
     last=[e for e in ev if abs(e['t']-ev[-1]['t'])<.05]
-    if tonic is not None and not any(round(e['_m'])%12==tonic for e in last):warns.append(f'最後一個音不是主音 {PC[tonic]}')
+    def final(e):return opens[e['s']-1]+e['path'][-1][1] if e['path'] else e['_m']
+    if tonic is not None and not any(round(final(e))%12==tonic for e in last):warns.append(f'最後一個音不是主音 {PC[tonic]}')
     gaps=[b['t']-a['t'] for a,b in zip(ev,ev[1:])]
     info=dict(out_of_mode=info_out,notes=len(ev),seconds=round(P['end']-1,1),per_second=round(len(ev)/max(P['end']-1,1),2),
               harmonics=sum(e['how']=='h' for e in ev),stopped=len(stopped),open=sum(e['p']==0 and e['how']!='h' for e in ev),

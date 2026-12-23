@@ -28,6 +28,7 @@ def parse(path,lead=1.0):
         try:beats=[float(x) for x in head.split('+')];dur=sum(beats)   # 1.31+1.26 gives every beat its own length, as measured
         except ValueError:raise QinError(f'第 {ln} 行：開頭要是這小節的秒數')
         n=len(cells)
+        if n==0:raise QinError(f'第 {ln} 行：秒數後面要有用 | 隔開的拍子')
         if len(beats)>1 and len(beats)!=n:raise QinError(f'第 {ln} 行：秒數有 {len(beats)} 個，拍子有 {n} 個')
         step=(min(dur,1.0) if dur>2 else dur)/n;bars.append((t,dur,n))
         for i,cell in enumerate(cells):
