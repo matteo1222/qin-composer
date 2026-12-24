@@ -12,9 +12,24 @@ def semi(h):
     i=int(h);f=HUI[i]+(HUI[min(i+1,14)]-HUI[i])*(h-i);return -12*math.log2(f)
 def snap(x):r=round(x);return float(r) if abs(x-r)<.45 else x
 def midi(n):m=re.match(r'([A-G])([#b]?)(\d)',n);return 12*(int(m[3])+1)+NOTE[m[1]]+{'#':1,'b':-1,'':0}[m[2]]
+STROKE={'抹':'m','挑':'t','勾':'g','剔':'i','打':'d','摘':'a','擘':'b','托':'o'}   # inward / outward of 食 中 名 大 (擘 is outward, 托 inward)
+# one word, several strokes on the same string: (stroke, seconds until the next one). `輪@.07` sets the shortest gap, the others keep their proportion
+MANY={'輪':[('a',.085),('i',.085),('t',0)],'半輪':[('a',.09),('i',0)],'雙彈':[('i',.11),('t',0)],'疊涓':[('m',.10),('g',0)],'背鎖':[('i',.10),('m',.10),('t',0)],
+      '短鎖':[('m',.30),('g',.30),('i',.10),('m',.10),('t',0)],'長鎖':[('m',.18),('t',.18),('m',.18),('g',.18),('i',.10),('m',.10),('t',0)]}
+SWEEP={'滾':('a',.075),'拂':('m',.075),'歷':('t',.11)}                      # 滾七二: 摘 from string 7 to 2; 拂一七: 抹 from 1 to 7; 歷七六: 挑
+FLAM=.012                                                               # 潑 and 剌: three fingers brush the string almost together
+VIB={'吟':(.18,4.2),'細吟':(.10,4.6),'猱':(.45,2.5)}                         # half swing in semitones, swings per second
 class QinError(Exception):pass
+def near(h,share):
+    """semitones at a point `share` of the way from this 徽 to the next one up (negative: down)"""
+    return semi(max(h-share,.5))
+def wave(word,h,p):
+    """撞 逗 喚 as short moves away from the stop and back: [start in seconds, semitones, seconds]"""
+    up,dn=near(h,.33),near(h,-.33)
+    return {'撞':[(.28,up,.08),(.37,p,.08)],'雙撞':[(.28,up,.08),(.37,p,.08),(.50,up,.08),(.59,p,.08)],'反撞':[(.28,dn,.08),(.37,p,.08)],
+            '逗':[(.01,up,.08),(.09,p,.08)],'喚':[(.25,near(h,.2),.12),(.38,near(h,-.2),.16),(.56,p,.12)]}[word]
 def parse(path,lead=1.0):
-    title,opens,ev,bars='',None,[],[];t=lead
+    title,opens,ev,bars,damps='',None,[],[],[];t=lead
     for ln,line in enumerate(open(path,encoding='utf8'),1):
         line=line.split('#')[0].strip()
         if not line:continue
@@ -39,10 +54,22 @@ def parse(path,lead=1.0):
                 w=part.split();h=w[0];rest=w[1:];e=dict(t=at,bar=len(bars)-1,o=0.,path=[],line=ln)
                 v=next((x for x in rest if x in VEL),'平');f_=next((x for x in rest if re.fullmatch(r'力\d+(?:\.\d+)?',x)),None);e['v']=round(float(f_[1:])/100,3) if f_ else VEL[v]   # 力72: loudness measured note by note, 100 = the loudest
                 if f_:rest=[x for x in rest if x!=f_]
-                if h=='爪起':
-                    pr=next((q for q in reversed(ev) if q['f']=='D'),None)
-                    if pr is None:raise QinError(f'第 {ln} 行：爪起前面要先有大指按的音')
-                    e.update(s=pr['s'],p=0.,f='D',how='z')
+                if h=='伏':damps.append(at);continue                    # the palm falls on the strings: everything stops
+                sw=re.fullmatch(r'(滾|拂|歷)([一二三四五六七])([一二三四五六七])(?:@(\d*\.?\d+))?',h)
+                if sw:
+                    c_,gap=SWEEP[sw[1]];gap=float(sw[4] or gap);a,b=STR.index(sw[2])+1,STR.index(sw[3])+1;d=1 if b>a else -1
+                    if (d==1)!=(sw[1]=='拂'):raise QinError(f'第 {ln} 行：「{h}」方向反了，滾和歷由七往一，拂由一往七')
+                    for k,s in enumerate(range(a,b+d,d)):ev.append(dict(e,t=at+k*gap,s=s,p=0.,f='',how=c_,path=[]))
+                    continue
+                if h in('爪起','帶起','推出'):                           # the finger that stops the string plucks it open as it leaves
+                    f1={'爪起':'D','帶起':'MG','推出':'Z'}[h];pr=next((q for q in reversed(ev) if q['f'] and q['f'] in f1),None)
+                    if pr is None:raise QinError(f'第 {ln} 行：{h}前面要先有{dict(爪起="大指",帶起="名指",推出="中指")[h]}按的音')
+                    if h=='推出' and pr['s']!=1:raise QinError(f'第 {ln} 行：推出只用在一弦')
+                    e.update(s=pr['s'],p=0.,f=pr['f'],how='z')
+                elif h.startswith('罨'):                                 # the left hand strikes the string onto the wood, no pluck (虛罨 when nothing was held)
+                    m=re.fullmatch(r'罨(大|中|名)?(\d+(?:\.\d+)?)([一二三四五六七])',h)
+                    if not m:raise QinError(f'第 {ln} 行：看不懂「{h}」')
+                    e.update(s=STR.index(m[3])+1,p=snap(semi(float(m[2]))),f=FING[m[1] or '大'],how='y')
                 elif h.startswith('掐起'):
                     pr=next((q for q in reversed(ev) if q['f']=='D'),None);hh,_,gap=h[2:].partition('@');e.update(t=pr['t']+float(gap or .18),s=pr['s'],p=snap(semi(float(hh))),f='M',how='q')   # the thumb pulls right after its own note: .15-.20 s in the recording
                 elif h.startswith('泛'):   # harmonic: the finger only touches the string over the 徽
@@ -58,15 +85,27 @@ def parse(path,lead=1.0):
                 else:
                     m=re.fullmatch(r'(散|大|食|中|名|跪)(\d+(?:\.\d+)?)?([一二三四五六七])',h)
                     if not m or (m[1]=='散')!=(m[2] is None):raise QinError(f'第 {ln} 行：看不懂「{h}」')
-                    s=STR.index(m[3])+1;p=0. if m[1]=='散' else snap(semi(float(m[2])));r=next((x for x in rest if x in('勾','挑')),None);how='c' if len(parts)>1 else {'勾':'g','挑':'t'}.get(r,'t' if s>=6 else 'g');e.update(s=s,p=p,f=FING.get(m[1],''),how=how)
+                    s=STR.index(m[3])+1;p=0. if m[1]=='散' else snap(semi(float(m[2])));r=next((x for x in rest if x in STROKE),None);how='c' if len(parts)>1 else STROKE.get(r,'t' if s>=6 else 'g');e.update(s=s,p=p,f=FING.get(m[1],''),how=how)
+                    many=None
                     for x in rest:
+                        w_,_,gap=x.partition('@')
                         q=re.fullmatch(r'(上|下)(\d+(?:\.\d+)?)(?:@(\d*\.?\d+))?(?:~(\d*\.?\d+))?',x)
                         if x=='綽':e['o']=-.38
                         elif x=='大綽':e['o']=-.9
                         elif x=='注':e['o']=.6
                         elif re.fullmatch(r'(綽|注)\d*\.?\d+~\d*\.?\d+',x):d_,l_=x[1:].split('~');e['o']=(-1 if x[0]=='綽' else 1)*float(d_);e['od']=float(l_)   # 綽注大小: 綽2~.3 comes up from 2 semitones below in .3 s, as measured
                         elif q:e['path'].append([float(q[3] or .85)*step,snap(semi(float(q[2])))]+([float(q[4])] if q[4] else []))   # 上9@.1~.5: starts a tenth of the note in, takes half a second
-                        elif x not in VEL and x not in('勾','挑'):raise QinError(f'第 {ln} 行：看不懂「{x}」')
+                        elif w_ in MANY:many=MANY[w_];k_=float(gap)/min(g for _,g in many if g) if gap else 1.;many=[(c_,g*k_) for c_,g in many]
+                        elif x in('潑','剌'):many=[(c_,FLAM) for c_ in('dgm' if x=='潑' else 'ait')]
+                        elif x in VIB or x in('撞','雙撞','反撞','逗','喚'):
+                            if m[1]=='散':raise QinError(f'第 {ln} 行：散音不能{x}')
+                            if x in VIB:e['vib']=VIB[x]
+                            else:e['path']+=[list(q_) for q_ in wave(x,float(m[2]),p)]
+                        elif x not in VEL and x not in STROKE:raise QinError(f'第 {ln} 行：看不懂「{x}」')
+                    if many:                                            # every stroke but the last is a plain note; slides and 吟猱 belong to the last
+                        dt=0.
+                        for c_,g in many[:-1]:ev.append(dict(e,t=at+dt,how=c_,path=[],vib=None));dt+=g
+                        e.update(t=at+dt,how=many[-1][0],o=0.)
                 ev.append(e)
         t+=dur
     # each slide takes about a fifth of a second, longer for longer ways
@@ -75,7 +114,7 @@ def parse(path,lead=1.0):
         for k,(a,q,*w) in enumerate(e['path']):
             d=w[0] if w else .12+.045*abs(q-p);nx=e['path'][k+1][0] if k+1<len(e['path']) else 9;d=min(d,max(nx-a,.08));out.append([a,q,d]);p=q
         e['path']=out;e['end']=p
-    return dict(title=title,open=opens,ev=ev,bars=bars,end=t)
+    return dict(title=title,open=opens,ev=ev,bars=bars,end=t,damps=damps)
 SCORE=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','examples','zero-shot','dongye.qin')
 if __name__=='__main__':
     P=parse(sys.argv[1] if len(sys.argv)>1 else SCORE)
