@@ -36,6 +36,7 @@ python qin/qinpu.py examples/stage1/zuiyue.qin        # parse; lists every note
 python qin/qincheck.py examples/stage1/zuiyue.qin     # music checks (mode, one left hand, ending)
 python qin/tojzp.py examples/stage1/zuiyue.qin        # 文字譜 (the words each 減字 glyph abbreviates)
 cd qin && QIN=../examples/stage1/zuiyue.qin python sound.py ../zuiyue.wav   # render audio
+python qin/physics.py examples/stage1/zuiyue.qin zuiyue.wav            # same score on the simulated instrument (needs numba)
 ```
 
 Train and compose (CPU is enough, about 10 minutes):

@@ -1,0 +1,177 @@
+"""Seven strings, a board, a bridge and a body, stepped in time: the sound comes out of the motion, nothing is a recorded or drawn partial.
+  python physics.py SCORE.qin OUT.wav
+
+Every string moves in two directions (w up and down, u across the strings) on a grid:
+  mass * acceleration = tension * curvature - stiffness - losses + forces
+* tension rises when the string is stretched, so a hard pluck starts sharp and its partials feed each other
+* the board lies under the string, close to it near a stopping finger, so a wide swing hits the wood and rattles (煞音)
+* a pluck is a finger that pushes the string aside and lets go: a nail lets go at once, flesh rolls off
+* the left hand is a point that holds the string on the board; it moves, and the winding of the string rubs under it
+* all strings end on one bridge that drives the body and is moved by it, so the other strings answer by themselves
+"""
+import numpy as np,numba as nb
+from scipy.signal import firwin2,fftconvolve
+SR=44100;L=1.10;HB=.0145                                               # string length, bridge height over the board (metres)
+F0=[65.4,73.4,87.3,98.,110.,130.8,146.8]
+CT=16                                                                  # control values every 16 samples
+@nb.njit(fastmath=True,cache=True)
+def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,PW,wm,zm,fz,fy,mm,rad,scrape,holdv,holdu,flesh,restit,KN,KT,KA,out,seed):
+    k=1/SR;S=len(NN);M=len(wm);M_=W.shape[2];q=np.zeros(M);qd=np.zeros(M);yb=0.;yu=0.;np.random.seed(seed);buzz=0;ph=np.zeros(S);nl=np.zeros(S);acc=np.zeros(4)
+    r0=np.zeros(S);
+    for n in range(steps):
+        c=n//CT;a_=(n%CT)/CT;Fz=0.;Fy=0.;Ff=0.
+        for s in range(S):
+            N=NN[s];w=W[s,1];wp=W[s,0];wn=W[s,2];u=U[s,1];up=U[s,0];un=U[s,2]
+            w[0]=yb;u[0]=yu
+            if n%4==0:                                                   # how much longer the bent string is
+                z=0.
+                for i in range(N):z+=(w[i+1]-w[i])**2+(u[i+1]-u[i])**2
+                nl[s]=z/(2*h[s]*L)
+            T=T0[s]+EA[s]*nl[s];g=k*k/mu[s];A=T*g/h[s]**2;B=kap[s]**2*k*k/h[s]**4;d0=s0[s]*k;D=2*s1[s]*k/h[s]**2;iv=1/(1+d0)
+            xf=XF[s,c]*(1-a_)+XF[s,c+1]*a_;pr=PRESS[s,c];tc=TOUCH[s,c]
+            for i in range(2,N-1):
+                l1=w[i+1]-2*w[i]+w[i-1];wn[i]=(2*w[i]-(1-d0)*wp[i]+A*l1-B*(w[i+2]-4*w[i+1]+6*w[i]-4*w[i-1]+w[i-2])+D*(l1-(wp[i+1]-2*wp[i]+wp[i-1])))*iv
+            for i in range(2,N-1):
+                l1=u[i+1]-2*u[i]+u[i-1];un[i]=(2*u[i]-(1-d0)*up[i]+A*l1-B*(u[i+2]-4*u[i+1]+6*u[i]-4*u[i-1]+u[i-2])+D*(l1-(up[i+1]-2*up[i]+up[i-1])))*iv
+            for i in (1,N-1):
+                l1=w[i+1]-2*w[i]+w[i-1];wn[i]=(2*w[i]-(1-d0)*wp[i]+A*l1+D*(l1-(wp[i+1]-2*wp[i]+wp[i-1])))*iv
+                l1=u[i+1]-2*u[i]+u[i-1];un[i]=(2*u[i]-(1-d0)*up[i]+A*l1+D*(l1-(up[i+1]-2*up[i]+up[i-1])))*iv
+            wn[N]=0.;un[N]=0.
+            # plucks
+            for j in range(PN[s]):
+                if PT[s,j]-PR[s,j,0]<=n<=PT[s,j]+PR[s,j,1]:
+                    if n<PT[s,j]:e=(n-PT[s,j]+PR[s,j,0])/PR[s,j,0];e=e*e*(3-2*e)
+                    else:e=.5+.5*np.cos(np.pi*(n-PT[s,j])/PR[s,j,1])
+                    f=PF[s,j]*e*(1+(scrape*np.random.normal() if -160<=n-PT[s,j]<=60 else 0.));x0=PX[s,j]/h[s];wd=PW[s,j]/h[s];lo=max(1,int(x0-3*wd-1));hi=min(N-1,int(x0+3*wd+2));z=0.
+                    for i in range(lo,hi):z+=np.exp(-.5*((i-x0)/wd)**2)
+                    ca=np.cos(PA[s,j]);sa=np.sin(PA[s,j]);dm=.10*e if n<PT[s,j] else 0.
+                    for i in range(lo,hi):
+                        v=np.exp(-.5*((i-x0)/wd)**2);fo=f*v/z*k*k/(mu[s]*h[s]);wn[i]+=fo*ca;un[i]+=fo*sa   # the finger also stops what was still sounding
+                        wn[i]-=dm*v*(wn[i]-wp[i]);un[i]-=dm*v*(un[i]-up[i])
+            # the left hand
+            if pr>0 or tc>0:
+                p=xf/h[s];i0=min(max(int(p),1),N-3);fr=p-i0
+                c0=-fr*(fr-1)*(fr-2)/6;c1=(fr+1)*(fr-1)*(fr-2)/2;c2=-(fr+1)*fr*(fr-2)/2;c3=(fr+1)*fr*(fr-1)/6;cc=c0*c0+c1*c1+c2*c2+c3*c3
+                if pr>0:
+                    a=c0*wn[i0-1]+c1*wn[i0]+c2*wn[i0+1]+c3*wn[i0+2];b=c0*un[i0-1]+c1*un[i0]+c2*un[i0+1]+c3*un[i0+2];fw=pr*holdv*a/cc;fu=pr*holdu*b/cc
+                    if RUB[s,c]!=0.:                                     # ridges of the winding pass under the finger
+                        v=abs(XF[s,c+1]-XF[s,c])*SR/CT;ph[s]+=2*np.pi*v/.00028*k*(1+.25*np.random.normal());vv=min(v,1.6)
+                        fr_=RUB[s,c]*vv*(np.sin(ph[s])+.45*np.sin(2*ph[s])+.8*np.random.normal());fw-=fr_*.35*k*k/(mu[s]*h[s]);fu-=fr_*k*k/(mu[s]*h[s]);Ff+=fr_*.6
+                    wn[i0-1]-=fw*c0;wn[i0]-=fw*c1;wn[i0+1]-=fw*c2;wn[i0+2]-=fw*c3;un[i0-1]-=fu*c0;un[i0]-=fu*c1;un[i0+1]-=fu*c2;un[i0+2]-=fu*c3
+                    Ff+=fw*mu[s]*h[s]/(k*k)*.5
+                    for i in range(i0+3,N):wn[i]-=.05*pr*(wn[i]-wp[i]);un[i]-=.05*pr*(un[i]-up[i])
+                    m=int(.012/h[s])+1
+                    for i in range(max(1,i0-m),i0+3):wn[i]-=flesh*pr*(wn[i]-wp[i]);un[i]-=flesh*pr*(un[i]-up[i])
+                    ge=HB/max(p,1.)                                       # the board: the string slopes from the bridge down to the finger
+                    for i in range(max(2,int(p*.45)),i0-1):
+                        gap=HB-ge*i+.00025
+                        if wn[i]<-gap:wn[i]=-gap+(wn[i]+gap)*restit;buzz+=1
+                if tc>0:
+                    m=max(1,int(.006/h[s]))
+                    for i in range(max(1,i0-m),min(N,i0+m+1)):wn[i]-=tc*(wn[i]-wp[i]);un[i]-=tc*(un[i]-up[i])
+            if pr==0:
+                gs=(HB-.004)/N
+                for i in range(int(N*.55),N-2):
+                    gap=HB-gs*i
+                    if wn[i]<-gap:wn[i]=-gap+(wn[i]+gap)*restit;buzz+=1
+            Fz+=T*(w[1]-w[0])/h[s];Fy+=T*(u[1]-u[0])/h[s]
+            W[s,0]=w;W[s,1]=wn;U[s,0]=u;U[s,1]=un
+        for j in range(len(KN)):                                         # finger on wood
+            if KT[j]<=n<KT[j]+KN[j]:Ff+=KA[j]*np.sin(np.pi*(n-KT[j])/KN[j])**2
+        yb=0.;yu=0.;o0=0.;o1=0.
+        for m in range(M):
+            f=fz[m]*(Fz+Ff)+fy[m]*Fy;qd[m]+=k*(f/mm[m]-2*zm[m]*wm[m]*qd[m]-wm[m]**2*q[m]);q[m]+=k*qd[m];yb+=fz[m]*q[m];yu+=fy[m]*q[m];o0+=rad[0,m]*qd[m];o1+=rad[1,m]*qd[m]
+        out[0,n]=o0;out[1,n]=o1;out[2,n]=Fz;out[3,n]=Fy
+    return buzz
+DEF=dict(TEN=72.,EA=9000.,s0=[.2]*7,s1=[1.0e-3]*7,B=1.5e-5,flesh=.0003,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,scrape=.12,modes=48,seed=3,mass=.6,ang=.9)
+def body(C):
+    """the modes of the wooden box; how strongly each one sounds is fitted later by one smooth curve"""
+    r=np.random.default_rng(C['seed']);M=C['modes'];f=95*np.exp(np.linspace(0,np.log(7500/95),M))*(1+r.uniform(-.035,.035,M));z=r.uniform(.013,.024,M)*(1+f/9000)
+    fz=r.uniform(.45,1.,M)*r.choice([-1,1],M);fy=.4*r.uniform(.3,1.,M)*r.choice([-1,1],M);m=C['mass']*(1+f/1500)
+    g=r.uniform(.6,1.,(2,M));return 2*np.pi*f,z,fz,fy,m,np.sign(fz)*g*(f/300)**.5
+SOFT={'g':.5,'t':.05,'c':.25,'z':.6,'q':.15,'h':.2,'m':.45,'i':.08,'d':.65,'a':.15,'b':.05,'o':.3}
+PLACE={'g':.105,'t':.085,'c':.095,'h':.09,'m':.09,'i':.10,'d':.115,'a':.11,'b':.075,'o':.075}
+ss=lambda x:(lambda x:x*x*(3-2*x))(np.clip(x,0,1))
+def score(ev,opens,end,damps=(),C=DEF):
+    """events of qinpu.parse -> what both hands do to the seven strings"""
+    R=SR/CT;n=int((end)*R)+3;t=np.arange(n)/R;XF=np.full((7,n),L*.6);PR=np.zeros((7,n));TC=np.zeros((7,n));RUB=np.zeros((7,n));PL=[[] for _ in range(7)];K=[];rg=np.random.default_rng(5)
+    pos=lambda p:L*2**(-np.asarray(p,float)/12);ix=lambda x:int(np.clip(x*R,0,n-1))
+    by=[[e for e in ev if e['s']==s+1] for s in range(7)];stops=sorted((e['t'],float(pos(e['p'])),e['s']) for e in ev if e['p']>0 and e['how']!='h')
+    for s in range(7):
+        cur=None                                                         # place where the finger rests, None = open
+        for j,e in enumerate(by[s]):
+            nx=by[s][j+1]['t'] if j+1<len(by[s]) else end;how=e['how'];t0=e['t']+(0 if how in'cu' else rg.normal()*.002);a=ix(t0)
+            if how=='h':
+                x=float(pos(e['p']));PR[s,ix(t0-.04):]=0;i0,i1=ix(t0-.025),ix(t0+.055);XF[s,i0:]=x;TC[s,i0:i1]=.12;cur=None
+            elif e['p']==0:
+                b=ix(t0+(.004 if how=='z' else -.012));PR[s,b:]=0
+                if cur is not None and how!='z':TC[s,ix(t0-.03):b]=.05
+                cur=None
+            else:
+                near=min((T for T,x,S in stops if T>t0+.03 and T<nx-.02 and S!=s+1 and abs(x-float(pos(e['end'])))>.10),default=None)
+                off=nx if near is None else max(near-.05,t0+.12);b=ix(off);p=np.full(n-a,float(e['p']));u=t[a:]-t0
+                if how!='u':
+                    if e['o']:p+=e['o']*(1-ss(u/(e.get('od') or (.30 if e['o']<-.6 else .08 if e['o']<0 else .15))))
+                elif cur is not None:p+=e['o']*(1-ss(u/(.10+.045*abs(e['o']))))
+                q=e['p']
+                for a_,to,d_ in e['path']:p+=(to-q)*ss((u-a_)/d_);q=to
+                ln=off-t0;vb=e.get('vib') or ((.10,3.6) if ln>.6 and not e['path'] and how!='q' else None)
+                if vb:p+=vb[0]*np.sin(2*np.pi*vb[1]*u-1.2)*ss((u-.16)/.25)*np.exp(-u*.4)
+                first=float(p[0])
+                if cur is not None and how not in'uqy':                    # travel to the next stop, lightly pressed
+                    d=min(.10,.5*(t0-last));i0=ix(t0-d);w=ss((t[i0:a]-t[i0])/max(d*.8,.01));XF[s,i0:a]=cur+(float(pos(first))-cur)*w;PR[s,i0:a]=np.where(w<.98,.25,1.)
+                else:XF[s,ix(t0-.03):a]=float(pos(first));PR[s,ix(t0-(.03 if how!='y' else 0)):a]=1.
+                XF[s,a:]=pos(p);PR[s,a:]=1.;RUB[s,a:]=1.;PR[s,b:]=0;RUB[s,b:]=0
+                if near is not None:TC[s,b:ix(off+.05)]=.04
+                if how!='u':K.append((t0-(.03 if how!='y' else 0),.004,C['tap']*(.35*e['v'] if how!='y' else 5.*e['v'])))
+                cur=float(pos(q)) if near is None else None;last=t0+(max([a_+d_ for a_,_,d_ in e['path']],default=0))
+            if how not in'uy':
+                so=SOFT[how];x=PLACE.get(how) or (float(pos(e['p']))-.03 if how=='q' else float(pos(by[s][j-1]['p']))-.02 if j else .3);x*=1 if how in'zq' else rg.uniform(.93,1.07);v=e['v']
+                PL[s].append((t0,C['force']*v**1.35*(.55 if how in'zq' else 1)*(1.25 if how=='h' else 1),x,C['ang']+rg.uniform(-.12,.12),.007,.00022+.0011*so,.0018+.005*so))
+    for d in damps:TC[:,ix(d):ix(d+.12)]=.15;XF[:,ix(d):ix(d+.12)]=.2;PR[:,ix(d):]=np.where(PR[:,ix(d):]>0,PR[:,ix(d):],0);K.append((d,.012,6.))
+    return XF,PR,TC,RUB*C['rub'],PL,K
+def _part(a):
+    """one stretch of the piece, sample n0 to n1, after a run-up that lets the strings get going"""
+    n0,n1,pre,opens,(XF,PR,TC,RUB,PL,K),C=a;k=1/SR;f=np.array([440*2**((m-69)/12) for m in opens]);s1=np.array(C['s1']);b0=n0-pre
+    kap=np.sqrt(C['B'])*2*L*L*f/np.pi;c=2*L*f/np.sqrt(1+C['B']);z=(c*k)**2*1.10+4*s1*k;h=np.sqrt((z+np.sqrt(z**2+16*kap**2*k*k))/2);NN=np.floor(L/h).astype(np.int64);h=L/NN;mu=C['TEN']/c**2;M=NN.max()+3;W=np.zeros((7,3,M));U=np.zeros((7,3,M));wm,zm,fz,fy,mm,rad=body(C)
+    PL=[[q for q in p if b0<q[0]*SR-q[4]*SR and q[0]*SR<n1+2000] for p in PL];J=max(1,max(len(p) for p in PL));PN=np.array([len(p) for p in PL]);PT=np.zeros((7,J),np.int64);PF,PX,PA,PW=(np.zeros((7,J)) for _ in range(4));PRR=np.ones((7,J,2),np.int64)
+    for s,p in enumerate(PL):
+        for j,(t0,F,x,g,up,rl,w) in enumerate(p):PT[s,j]=int(t0*SR)-b0;PF[s,j]=F;PX[s,j]=x;PA[s,j]=g;PRR[s,j]=(int(up*SR),max(3,int(rl*SR)));PW[s,j]=w
+    K=[q for q in K if b0<=q[0]*SR<n1] or [(-9.,.004,0.)];steps=n1-b0;out=np.zeros((4,steps),np.float32)
+    b=run(steps,NN,h,mu,np.full(7,C['TEN']),np.full(7,C['EA']),kap,np.array(C['s0']),s1,W,U,XF,PR,TC,RUB,PN,PT,PF,PX,PA,PRR,PW,wm,zm,fz,fy,mm,rad,C['scrape'],C['holdv'],C['holdu'],C['flesh'],C['restit'],np.array([int(x[1]*SR) for x in K]),np.array([int(x[0]*SR)-b0 for x in K]),np.array([x[2] for x in K]),out,1)
+    return out[:,pre:],b
+def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
+    """-> left, right, and the two bridge forces, before the room"""
+    import os
+    from multiprocessing import get_context
+    end=end+tail;S=score(ev,opens,end,damps,C);n=(int(end*SR)//CT-1)*CT;jobs=jobs or os.cpu_count();m=max(1,min(jobs,int(end/12)));cut=[int(n*i/m)//CT*CT for i in range(m+1)];X=int(.02*SR);A=[]
+    for a,b in zip(cut,cut[1:]):
+        pre=min(a,int(6*SR)//CT*CT);b=min(n,b+(X//CT+1)*CT);i,j=(a-pre)//CT,b//CT+2;A.append((a,b,pre,opens,(*[z[:,i:j].copy() for z in S[:4]],S[4],S[5]),C))
+    if m==1:R=[_part(A[0])]
+    else:
+        with get_context('fork').Pool(m) as p:R=p.map(_part,A,chunksize=1)
+    out=np.zeros((4,n),np.float32);w=np.linspace(0,1,X)
+    for i,((a,b,*_),(y,_b)) in enumerate(zip(A,R)):
+        y=y.copy()
+        if i:y[:,:X]*=w
+        if i<m-1:y[:,b-a-(b-cut[i+1]):b-a-(b-cut[i+1])+X]*=1-w;y=y[:,:cut[i+1]-a+X]
+        out[:,a:a+y.shape[1]]+=y
+    return out,sum(r[1] for r in R)
+
+# how strongly the box and the microphone pass each third of an octave from 62.5 Hz (dB): one curve for the whole instrument, fitted to a master's recording
+CURVE=[-15,-15,-13,-12,-11,-5.5,.4,0,-2.7,-.5,5.5,9.2,9.8,11.7,15.1,16,15.3,14.7,13.2,11.9,9.9,7.5]
+ROOM=dict(wet=-6.,t=[1.8,1.8,1.6,1.1])                                  # dB, and seconds to fade by 60 dB in four bands
+def finish(o,curve=CURVE,room=ROOM):
+    """bridge motion -> what a microphone in a room hears, stereo"""
+    g=np.asarray(curve,float);f=np.r_[0,30,62.5*2**(np.arange(22)/3),11000,16000,22050];h=firwin2(4097,f/22050,10**(np.r_[g[0]-25,g[0]-12,g,g[-1]+5,g[-1]+3,g[-1]-25]/20))
+    y=np.stack([fftconvolve(c,h)[2048:2048+len(c)] for c in o[:2]/np.abs(o[:2]).max()]);r=np.random.default_rng(1);n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);m=y.mean(0);out=[]
+    for c in range(2):
+        x=np.zeros(n)
+        for (lo,hi),T in zip(((60,250),(250,1000),(1000,4000),(4000,12000)),room['t']):
+            z=np.fft.rfft(r.normal(size=n));z[(q<lo)|(q>=hi)]=0;x+=np.fft.irfft(z,n)*10**(-3*t/T)
+        x*=np.clip((t-.008)/.02,0,1);out.append(y[c]+fftconvolve(.75*m+.25*y[c],x/np.sqrt((x**2).sum())*10**(room['wet']/20))[:len(m)])
+    y=np.stack(out);return (y/np.abs(y).max()*.8).astype(np.float32)
+if __name__=='__main__':
+    import sys,qinpu
+    from scipy.io import wavfile
+    Q=qinpu.parse(sys.argv[1]);o,b=play(Q['ev'],Q['open'],Q['end'],Q.get('damps',()));wavfile.write(sys.argv[2],SR,finish(o).T);print(f'{o.shape[1]/SR:.1f} s, {b} touches of the board')
