@@ -12,3 +12,7 @@ def test_pitch_and_decay():
         r=lambda t:np.sqrt((y[int(t*P.SR):int((t+.3)*P.SR)]**2).mean());d=20*np.log10(r(.3)/r(1.3));assert 2<d<30,(s,p,d)
 def test_hard_pluck_and_finish():
     o,_=P.play([ev(1,0,v=1.),ev(5,7,'g',1.,.9,o=-2.,od=.2)],OPEN,2.,jobs=1);y=P.finish(o);assert y.shape[0]==2 and np.isfinite(y).all() and .79<np.abs(y).max()<.81
+def test_palm_and_stopped_string():
+    e=[ev(1,12,v=.7),ev(7,7,v=.7),ev(1,9,t=1.2,v=.7)];o,_=P.play(e,OPEN,2.,damps=(.8,),jobs=1);assert np.isfinite(o).all()
+    r=lambda o,t:np.sqrt((o[2:,int(t*P.SR):int((t+.1)*P.SR)]**2).mean())
+    a,_=P.play([ev(4,5)],OPEN,2.,jobs=1);b,_=P.play([ev(4,5,stop=.6)],OPEN,2.,jobs=1);assert np.isfinite(b).all() and r(b,1.2)<.3*r(a,1.2)

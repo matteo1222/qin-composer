@@ -9,7 +9,7 @@
 | 綽, 注, 吟, 猱 | the holding point moves along the string; winding ridges pass under the finger and push the string and the board (`rub`) |
 | 泛音 | a light touch at a node, nothing else |
 | body, other strings answering | all strings end on one bridge that drives 48 body modes and is moved by them |
-| box and microphone colour | one smooth curve for the whole instrument (`CURVE`), then a room |
+| box and microphone colour | one smooth curve for the whole instrument (`CURVE`) with the box resonances on it, one value a semitone (`FINE`), then a room |
 
 ## How it was fitted
 

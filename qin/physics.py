@@ -92,8 +92,10 @@ def body(C):
 SOFT={'g':.5,'t':.05,'c':.25,'z':.6,'q':.15,'h':.2,'m':.45,'i':.08,'d':.65,'a':.15,'b':.05,'o':.3}
 PLACE={'g':.105,'t':.085,'c':.095,'h':.09,'m':.09,'i':.10,'d':.115,'a':.11,'b':.075,'o':.075}
 ss=lambda x:(lambda x:x*x*(3-2*x))(np.clip(x,0,1))
+glide=lambda x:1-(1-np.clip(x,0,1))**2.2                                # a slide into a note starts fast and settles slowly
 def score(ev,opens,end,damps=(),C=DEF):
-    """events of qinpu.parse -> what both hands do to the seven strings"""
+    """events of qinpu.parse -> what both hands do to the seven strings
+    an event may also carry stop: seconds after the pluck at which the string is silenced"""
     R=SR/CT;n=int((end)*R)+3;t=np.arange(n)/R;XF=np.full((7,n),L*.6);PR=np.zeros((7,n));TC=np.zeros((7,n));RUB=np.zeros((7,n));PL=[[] for _ in range(7)];K=[];rg=np.random.default_rng(5)
     pos=lambda p:L*2**(-np.asarray(p,float)/12);ix=lambda x:int(np.clip(x*R,0,n-1))
     by=[[e for e in ev if e['s']==s+1] for s in range(7)];stops=sorted((e['t'],float(pos(e['p'])),e['s']) for e in ev if e['p']>0 and e['how']!='h')
@@ -111,7 +113,7 @@ def score(ev,opens,end,damps=(),C=DEF):
                 near=min((T for T,x,S in stops if T>t0+.03 and T<nx-.02 and S!=s+1 and abs(x-float(pos(e['end'])))>.10),default=None)
                 off=nx if near is None else max(near-.05,t0+.12);b=ix(off);p=np.full(n-a,float(e['p']));u=t[a:]-t0
                 if how!='u':
-                    if e['o']:p+=e['o']*(1-ss(u/(e.get('od') or (.30 if e['o']<-.6 else .08 if e['o']<0 else .15))))
+                    if e['o']:p+=e['o']*(1-(glide if (e.get('od') or 0)>.1 else ss)(u/(e.get('od') or (.30 if e['o']<-.6 else .08 if e['o']<0 else .15))))
                 elif cur is not None:p+=e['o']*(1-ss(u/(.10+.045*abs(e['o']))))
                 q=e['p']
                 for a_,to,d_ in e['path']:p+=(to-q)*ss((u-a_)/d_);q=to
@@ -125,10 +127,14 @@ def score(ev,opens,end,damps=(),C=DEF):
                 if near is not None:TC[s,b:ix(off+.05)]=.04
                 if how!='u':K.append((t0-(.03 if how!='y' else 0),.004,C['tap']*(.35*e['v'] if how!='y' else 5.*e['v'])))
                 cur=float(pos(q)) if near is None else None;last=t0+(max([a_+d_ for a_,_,d_ in e['path']],default=0))
+            if e.get('stop') and t0+e['stop']<nx-.05:                        # a hand laid on this one string makes it silent
+                i0,i1=ix(t0+e['stop']),ix(t0+e['stop']+.1);PR[s,i0-2:]=0;RUB[s,i0-2:]=0;XF[s,i0:]=.2;TC[s,i0:i1]=.06;cur=None
             if how not in'uy':
                 so=SOFT[how];x=PLACE.get(how) or (float(pos(e['p']))-.03 if how=='q' else float(pos(by[s][j-1]['p']))-.02 if j else .3);x*=1 if how in'zq' else rg.uniform(.93,1.07);v=e['v']
                 PL[s].append((t0,C['force']*v**1.35*(.55 if how in'zq' else 1)*(1.25 if how=='h' else 1),x,C['ang']+rg.uniform(-.12,.12),.007,.00022+.0011*so,.0018+.005*so))
-    for d in damps:TC[:,ix(d):ix(d+.12)]=.15;XF[:,ix(d):ix(d+.12)]=.2;PR[:,ix(d):]=np.where(PR[:,ix(d):]>0,PR[:,ix(d):],0);K.append((d,.012,6.))
+    for d in damps:                                                      # the palm lies on all strings; a finger that held one lets go until its next note
+        TC[:,ix(d):ix(d+.12)]=.15;XF[:,ix(d):ix(d+.12)]=.2;K.append((d,.012,6.))
+        for s in range(7):PR[s,max(0,ix(d)-2):max(ix(d+.12),ix(min((e['t'] for e in by[s] if e['t']>d),default=end)-.13))]=0
     return XF,PR,TC,RUB*C['rub'],PL,K
 def _part(a):
     """one stretch of the piece, sample n0 to n1, after a run-up that lets the strings get going"""
@@ -160,10 +166,13 @@ def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
 
 # how strongly the box and the microphone pass each third of an octave from 62.5 Hz (dB): one curve for the whole instrument, fitted to a master's recording
 CURVE=[-15,-15,-13,-12,-11,-5.5,.4,0,-2.7,-.5,5.5,9.2,9.8,11.7,15.1,16,15.3,14.7,13.2,11.9,9.9,7.5]
+# the resonances of the box on top of it: one value a semitone from C2 (dB)
+FINE=[2.5,2.4,2.8,2.0,-3.0,-6.2,-5.7,-6.3,-8.1,-8.0,-5.5,0.3,2.2,-1.2,-7.1,-10.0,-12.5,-12.0,-0.9,4.8,6.0,6.0,3.0,0.7,0.6,0.2,0.1,2.1,4.1,5.1,-1.0,-5.4,-5.1,-4.2,1.9,2.9,-0.9,-0.8,1.4,2.6,0.3,-3.3,-3.0,0.5,4.7,6.8,2.8,-2.1,-1.0,0.0,2.8,5.5,4.3,4.0,2.6,2.7,5.6,6.8,5.0,3.8]
 ROOM=dict(wet=-6.,t=[1.8,1.8,1.6,1.1])                                  # dB, and seconds to fade by 60 dB in four bands
-def finish(o,curve=CURVE,room=ROOM):
+def finish(o,curve=CURVE,room=ROOM,fine=FINE):
     """bridge motion -> what a microphone in a room hears, stereo"""
     g=np.asarray(curve,float);f=np.r_[0,30,62.5*2**(np.arange(22)/3),11000,16000,22050];h=firwin2(4097,f/22050,10**(np.r_[g[0]-25,g[0]-12,g,g[-1]+5,g[-1]+3,g[-1]-25]/20))
+    f=65.406*2**(np.arange(60)/12);d=np.asarray(fine,float);e=firwin2(8193,np.r_[0,40,f,2500,22050]/22050,10**(np.r_[d[0],d[0],d,d[-7:].mean(),d[-7:].mean()]/20));h=np.convolve(h,e)[4096:-4096]
     y=np.stack([fftconvolve(c,h)[2048:2048+len(c)] for c in o[:2]/np.abs(o[:2]).max()]);r=np.random.default_rng(1);n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);m=y.mean(0);out=[]
     for c in range(2):
         x=np.zeros(n)
