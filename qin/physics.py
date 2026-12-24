@@ -122,7 +122,9 @@ def score(ev,opens,end,damps=(),C=DEF):
                 first=float(p[0])
                 if cur is not None and how not in'uqy':                    # travel to the next stop, lightly pressed
                     d=min(.10,.5*(t0-last));i0=ix(t0-d);w=ss((t[i0:a]-t[i0])/max(d*.8,.01));XF[s,i0:a]=cur+(float(pos(first))-cur)*w;PR[s,i0:a]=np.where(w<.98,.25,1.)
-                else:XF[s,ix(t0-.03):a]=float(pos(first));PR[s,ix(t0-(.03 if how!='y' else 0)):a]=1.
+                elif how!='y':                                             # onto an open string: the flesh first quiets it, then presses; a sudden full press would hit a ringing string
+                    d=min(.05,.5*(t0-by[s][j-1]['t'])) if j else .05;i0=ix(t0-d);w=(t[i0:a]-t[i0])/max(d,1e-3);XF[s,i0:a]=float(pos(first));TC[s,i0:a]=np.maximum(TC[s,i0:a],.05*(w<.7));PR[s,i0:a]=ss((w-.4)/.5)**2
+                else:XF[s,ix(t0-.03):a]=float(pos(first));PR[s,a-1:a]=1.
                 XF[s,a:]=pos(p);PR[s,a:]=1.;RUB[s,a:]=1.;PR[s,b:]=0;RUB[s,b:]=0
                 if near is not None:TC[s,b:ix(off+.05)]=.04
                 if how!='u':K.append((t0-(.03 if how!='y' else 0),.004,C['tap']*(.35*e['v'] if how!='y' else 5.*e['v'])))
