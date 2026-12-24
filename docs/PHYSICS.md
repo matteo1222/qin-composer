@@ -37,5 +37,12 @@ Still different: the level of single partials; the first 60 ms are about 5 dB to
 - A real pluck has two stages. The nail touches the string, then lets go about 23 ms later (open strings 9 to 26 ms; song notes, median 13 ms). Between the two there is a click and a scratch, 8 to 13 dB below the release above 4 kHz. Before this the simulation had only the release.
 - Between 2 and 6 kHz the old simulation repeated one identical pulse every period (unevenness of the period envelope 1.07; real 0.27). Longer ringing high body modes, irregular slips and dense first reflections (`ROOM['early']`) bring it to about 0.3.
 - Band levels in the contact and in the first 160 ms are mostly within 5 dB of the recording; the worst are 8 to 14 kHz at the release, 6 to 8 dB weak, and 2 to 4 kHz just before it, up to 11 dB strong.
-- Price: on 22 song notes held out from the fit, single partials are off by 9.6 dB (9.1 before) and their decay by 10.3 dB/s (8.6 before). Real against real gives 3.7 and 7.7.
+- Price at that time (later fixed, see the next section): on 22 song notes held out from the fit, single partials are off by 9.6 dB (9.1 before) and their decay by 10.3 dB/s (8.6 before). Real against real gives 3.7 and 7.7.
 - The room seed was picked from 160 on the calibration half. That nail noise falls as the finger turns from nail to flesh is an estimate.
+
+## Tone of single partials, stopped notes, diffuse sound
+
+- A listener still told every real note apart: the simulation was foggy and thin. The fog was the added first reflections, louder than the direct sound; they are now 6 dB below it. The thinness was 180 to 350 Hz, about 4 dB weak.
+- `eq` in body.json is the real level of single partials against the simulated one, from 22 open and 22 stopped notes of the song. On notes left out of the fit the partials are off by 4.8 dB for open strings (9.6 before) and 7.5 dB for stopped notes. It fades out between 3 and 7 kHz, where partials are too few.
+- The finger on a stopped string now damps the high partials more (`flesh` .0003 to .0022).
+- Eleven passages kept out of the `eq` fit, compared in seven bands and six stretches of time: 7.1 dB off before, 6.0 after. Slides are worst (7 dB), open strings best (4 dB). These passages guided the choice of `flesh`, so they are not a clean test of it.

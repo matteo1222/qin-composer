@@ -95,7 +95,7 @@ def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,P
             f=fz[m]*(Fz+Ff)+fy[m]*Fy;qd[m]+=k*(f/mm[m]-2*zm[m]*wm[m]*qd[m]-wm[m]**2*q[m]);q[m]+=k*qd[m];yb+=fz[m]*q[m];yu+=fy[m]*q[m];o0+=rad[0,m]*qd[m];o1+=rad[1,m]*qd[m]
         o0+=nail[3]*air;o1+=nail[3]*air;out[0,n]=o0;out[1,n]=o1;out[2,n]=Fz;out[3,n]=Fy
     return buzz
-DEF=dict(TEN=72.,EA=9000.,s0=[0.257, 0.282, 0.814, 0.823, 0.822, 1.334, 1.581],s1=[0.001089, 0.001017, 0.000697, 0.00139, 0.001181, 0.000795, 0.000834],B=1.5e-5,flesh=.0003,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,nail=(0.178,0.00609,0.151,0,0.15),slip=(0.002345,1.9),contact=.022,csd=.004,seed=3,side=.45,ang=.9)
+DEF=dict(TEN=72.,EA=9000.,s0=[0.257, 0.282, 0.814, 0.823, 0.822, 1.334, 1.581],s1=[0.001089, 0.001017, 0.000697, 0.00139, 0.001181, 0.000795, 0.000834],B=1.5e-5,flesh=.0022,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,nail=(0.178,0.00609,0.151,0,0.15),slip=(0.002345,1.9),contact=.022,csd=.004,seed=3,side=.45,ang=.9)
 BODY=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'body.json')))
 def body(C):
     """the modes of a real guqin box, driven at the bridge (body.json: where they come from is in docs/PHYSICS.md)"""
@@ -158,7 +158,7 @@ def _part(a):
     for s,p in enumerate(PL):
         for j,(t0,F,x,g,up,rl,w) in enumerate(p):PT[s,j]=int(t0*SR)-b0;PF[s,j]=F;PX[s,j]=x;PA[s,j]=g;PRR[s,j]=(int(up*SR),max(3,int(rl*SR)));PW[s,j]=w
     K=[q for q in K if b0<=q[0]*SR<n1] or [(-9.,.004,0.)];steps=n1-b0;out=np.zeros((4,steps),np.float32)
-    b=run(steps,NN,h,mu,np.full(7,C['TEN']),np.full(7,C['EA']),kap,np.array(C['s0']),s1,W,U,XF,PR,TC,RUB,PN,PT,PF,PX,PA,PRR,PW,wm,zm,fz,fy,mm,rad,np.array(C['nail']),np.array(C['slip']),1.6-1.2*np.clip((PW-.001)/.003,0,1),C['holdv'],C['holdu'],C['flesh'],C['restit'],np.array([int(x[1]*SR) for x in K]),np.array([int(x[0]*SR)-b0 for x in K]),np.array([x[2] for x in K]),out,1)
+    b=run(steps,NN,h,mu,np.full(7,C['TEN']),np.full(7,C['EA']),kap,np.array(C['s0']),s1,W,U,XF,PR,TC,RUB,PN,PT,PF,PX,PA,PRR,PW,wm,zm,fz,fy,mm,rad,np.array(C['nail']),np.array(C['slip']),1.2-.4*np.clip((PW-.001)/.003,0,1),C['holdv'],C['holdu'],C['flesh'],C['restit'],np.array([int(x[1]*SR) for x in K]),np.array([int(x[0]*SR)-b0 for x in K]),np.array([x[2] for x in K]),out,1)
     return out[:,pre:],b
 def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
     """-> left, right, and the two bridge forces, before the room"""
@@ -177,10 +177,16 @@ def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
         out[:,a:a+y.shape[1]]+=y
     return out,sum(r[1] for r in R)
 
-ROOM=dict(seed=57,early=(0.0712,3.65),wet=-6.,t=[1.8,1.8,1.6,1.1])                                  # dB, and seconds to fade by 60 dB in four bands
+ROOM=dict(seed=57,early=(.05,-6.),wet=-14.,t=[.8,.8,.7,.5])                                       # dB, and seconds to fade by 60 dB in four bands
+def _tone(n=8192):
+    """what the modes miss: the measured loudness of single partials against the simulated ones, as a filter without added delay"""
+    f=np.fft.rfftfreq(4*n,1/SR);g,d=BODY['eq'];L=np.interp(f,np.r_[1,30,g,8000,22050],np.r_[-6,-3,d,0,0])*np.log(10)/20;w=np.zeros(4*n);w[0]=1;w[1:2*n]=2;w[2*n]=1
+    h=np.fft.irfft(np.exp(np.fft.rfft(np.fft.irfft(L)*w)))[:n];h[-n//4:]*=np.linspace(1,0,n//4);return h
 def finish(o,room=ROOM):
     """what the box radiates -> the same in a room, stereo"""
-    y=o[:2]/np.abs(o[:2]).max();r=np.random.default_rng(room.get('seed',1));n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);out=[]
+    y=o[:2]/np.abs(o[:2]).max()
+    if 'eq' in BODY:h=_tone();y=np.stack([fftconvolve(c,h)[:len(c)] for c in y])
+    r=np.random.default_rng(room.get('seed',1));n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);out=[]
     if room.get('early'):                                                # table, walls and the wood itself: dense first reflections blur the pulse of every period
         T,w=room['early'];h=r.normal(size=(2,int(2*T*SR)))*10**(-3*np.arange(int(2*T*SR))/SR/T);h[:,:30]=0;h*=10**(w/20)/np.sqrt((h**2).sum(1))[:,None];y=np.stack([c+fftconvolve(c,x)[:len(c)] for c,x in zip(y,h)])
     m=y.mean(0)
