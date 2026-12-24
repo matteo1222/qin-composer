@@ -43,4 +43,4 @@ It measures whether a piece holds together. It does not know what is beautiful: 
 | 0.3 | 0.91 | 0.92 |
 | 0.5 | 0.98 | 0.98 |
 
-At 0.3 a second, livelier excerpt scored 0.89 / 0.70, so fast passages lose or move some notes. One seed each. These numbers say the tune survives; they do not say the result sounds more like a real guqin, which nobody has judged yet. ACE-Step was not fine-tuned on guqin.
+At 0.3 a second, livelier excerpt scored 0.89 / 0.70, so fast passages lose or move some notes. One seed each. These numbers say the tune survives; they do not say it sounds better. It does not: the first listener (one person, one excerpt at 0.3, not blind) found the plain synth much better. ACE-Step was not fine-tuned on guqin. The synth stays the default and this tool is kept as an experiment.
