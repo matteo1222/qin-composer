@@ -5,7 +5,7 @@ Every string moves in two directions (w up and down, u across the strings) on a 
   mass * acceleration = tension * curvature - stiffness - losses + forces
 * tension rises when the string is stretched, so a hard pluck starts sharp and its partials feed each other
 * the board lies under the string, close to it near a stopping finger, so a wide swing hits the wood and rattles (煞音)
-* a pluck is a finger that pushes the string aside and lets go: a nail lets go at once, flesh rolls off
+* a pluck is a nail that lands on the string, drags over its winding for some 20 ms, slips in jerks and lets go; flesh lets go more slowly
 * the left hand is a point that holds the string on the board; it moves, and the winding of the string rubs under it
 * all strings end on one bridge that drives the body and is moved by it, so the other strings answer by themselves
 """
@@ -15,13 +15,13 @@ SR=44100;L=1.10;HB=.0145                                               # string 
 F0=[65.4,73.4,87.3,98.,110.,130.8,146.8]
 CT=16                                                                  # control values every 16 samples
 @nb.njit(fastmath=True,cache=True)
-def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,PW,wm,zm,fz,fy,mm,rad,scrape,holdv,holdu,flesh,restit,KN,KT,KA,out,seed):
+def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,PW,wm,zm,fz,fy,mm,rad,nail,slip,PN2,holdv,holdu,flesh,restit,KN,KT,KA,out,seed):
     k=1/SR;S=len(NN);M=len(wm);M_=W.shape[2];q=np.zeros(M);qd=np.zeros(M);yb=0.;yu=0.;np.random.seed(seed);buzz=0;ph=np.zeros(S);nl=np.zeros(S);acc=np.zeros(4)
-    r0=np.zeros(S);
+    SL=6;lt=np.zeros((S,SL));lw=np.zeros((S,SL));last_=np.ones(S);nz=np.zeros(S);nz2=np.zeros(S);ph_=np.zeros(S);tailn=int(.02*SR)
     for n in range(steps):
-        c=n//CT;a_=(n%CT)/CT;Fz=0.;Fy=0.;Ff=0.
+        c=n//CT;a_=(n%CT)/CT;Fz=0.;Fy=0.;Ff=0.;air=0.
         for s in range(S):
-            N=NN[s];w=W[s,1];wp=W[s,0];wn=W[s,2];u=U[s,1];up=U[s,0];un=U[s,2]
+            N=NN[s];w=W[s,1];wp=W[s,0];wn=W[s,2];u=U[s,1];up_=U[s,0];un=U[s,2]
             w[0]=yb;u[0]=yu
             if n%4==0:                                                   # how much longer the bent string is
                 z=0.
@@ -32,22 +32,34 @@ def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,P
             for i in range(2,N-1):
                 l1=w[i+1]-2*w[i]+w[i-1];wn[i]=(2*w[i]-(1-d0)*wp[i]+A*l1-B*(w[i+2]-4*w[i+1]+6*w[i]-4*w[i-1]+w[i-2])+D*(l1-(wp[i+1]-2*wp[i]+wp[i-1])))*iv
             for i in range(2,N-1):
-                l1=u[i+1]-2*u[i]+u[i-1];un[i]=(2*u[i]-(1-d0)*up[i]+A*l1-B*(u[i+2]-4*u[i+1]+6*u[i]-4*u[i-1]+u[i-2])+D*(l1-(up[i+1]-2*up[i]+up[i-1])))*iv
+                l1=u[i+1]-2*u[i]+u[i-1];un[i]=(2*u[i]-(1-d0)*up_[i]+A*l1-B*(u[i+2]-4*u[i+1]+6*u[i]-4*u[i-1]+u[i-2])+D*(l1-(up_[i+1]-2*up_[i]+up_[i-1])))*iv
             for i in (1,N-1):
                 l1=w[i+1]-2*w[i]+w[i-1];wn[i]=(2*w[i]-(1-d0)*wp[i]+A*l1+D*(l1-(wp[i+1]-2*wp[i]+wp[i-1])))*iv
-                l1=u[i+1]-2*u[i]+u[i-1];un[i]=(2*u[i]-(1-d0)*up[i]+A*l1+D*(l1-(up[i+1]-2*up[i]+up[i-1])))*iv
+                l1=u[i+1]-2*u[i]+u[i-1];un[i]=(2*u[i]-(1-d0)*up_[i]+A*l1+D*(l1-(up_[i+1]-2*up_[i]+up_[i-1])))*iv
             wn[N]=0.;un[N]=0.
-            # plucks
+            # plucks: the nail lands on the string, drags across its winding, slips in a few jerks, lets go
             for j in range(PN[s]):
-                if PT[s,j]-PR[s,j,0]<=n<=PT[s,j]+PR[s,j,1]:
-                    if n<PT[s,j]:e=(n-PT[s,j]+PR[s,j,0])/PR[s,j,0];e=e*e*(3-2*e)
-                    else:e=.5+.5*np.cos(np.pi*(n-PT[s,j])/PR[s,j,1])
-                    f=PF[s,j]*e*(1+(scrape*np.random.normal() if -160<=n-PT[s,j]<=60 else 0.));x0=PX[s,j]/h[s];wd=PW[s,j]/h[s];lo=max(1,int(x0-3*wd-1));hi=min(N-1,int(x0+3*wd+2));z=0.
+                m=n-PT[s,j];up=PR[s,j,0];rl=PR[s,j,1]
+                if m==-up:
+                    for i in range(SL):lt[s,i]=-abs(np.random.normal())*slip[0]*SR;lw[s,i]=slip[1]*np.random.random()
+                if -up<=m<=rl+tailn:
+                    v_=(m+up)/up;e=v_*v_*(3-2*v_) if m<0 else 0.;hold_=e if m<0 else 0.
+                    if m<0:
+                        g_=1.
+                        for i in range(SL):
+                            if m>lt[s,i]:g_-=lw[s,i]*min(1.,(m-lt[s,i])/rl)/SL
+                        e*=g_;last_[s]=g_
+                    elif m<=rl:e=last_[s]*(.5+.5*np.cos(np.pi*m/rl))
+                    t1=(m+up)/SR;t2=m/SR;z=np.random.normal();nz[s]+=nail[4]*(z-nz[s]);z=z-nz[s];z,nz2[s]=z-nz2[s],z                         # scratch: bright noise
+                    en=nail[0]*np.exp(-t1/.0012)+(nail[1]*(.4+.6*abs(np.sin(ph_[s]))) if m<0 else 0.)+nail[2]*np.exp(-(t2/.0018)**2 if t2<0 else -t2/.004);ph_[s]+=.004+.02*np.random.random()
+                    nf=PF[s,j]*en*z*PN2[s,j]
+                    f=PF[s,j]*e+nf;air+=nf
+                    x0=PX[s,j]/h[s];wd=PW[s,j]/h[s];lo=max(1,int(x0-3*wd-1));hi=min(N-1,int(x0+3*wd+2));z=0.
                     for i in range(lo,hi):z+=np.exp(-.5*((i-x0)/wd)**2)
-                    ca=np.cos(PA[s,j]);sa=np.sin(PA[s,j]);dm=.10*e if n<PT[s,j] else 0.
+                    ca=np.cos(PA[s,j]);sa=np.sin(PA[s,j]);dm=.10*min(1.,(m+up)/60) if m<0 else 0.
                     for i in range(lo,hi):
                         v=np.exp(-.5*((i-x0)/wd)**2);fo=f*v/z*k*k/(mu[s]*h[s]);wn[i]+=fo*ca;un[i]+=fo*sa   # the finger also stops what was still sounding
-                        wn[i]-=dm*v*(wn[i]-wp[i]);un[i]-=dm*v*(un[i]-up[i])
+                        wn[i]-=dm*v*(wn[i]-wp[i]);un[i]-=dm*v*(un[i]-up_[i])
             # the left hand
             if pr>0 or tc>0:
                 p=xf/h[s];i0=min(max(int(p),1),N-3);fr=p-i0
@@ -59,16 +71,16 @@ def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,P
                         fr_=RUB[s,c]*vv*(np.sin(ph[s])+.45*np.sin(2*ph[s])+.8*np.random.normal());fw-=fr_*.35*k*k/(mu[s]*h[s]);fu-=fr_*k*k/(mu[s]*h[s]);Ff+=fr_*.6
                     wn[i0-1]-=fw*c0;wn[i0]-=fw*c1;wn[i0+1]-=fw*c2;wn[i0+2]-=fw*c3;un[i0-1]-=fu*c0;un[i0]-=fu*c1;un[i0+1]-=fu*c2;un[i0+2]-=fu*c3
                     Ff+=fw*mu[s]*h[s]/(k*k)*.5
-                    for i in range(i0+3,N):wn[i]-=.05*pr*(wn[i]-wp[i]);un[i]-=.05*pr*(un[i]-up[i])
+                    for i in range(i0+3,N):wn[i]-=.05*pr*(wn[i]-wp[i]);un[i]-=.05*pr*(un[i]-up_[i])
                     m=int(.012/h[s])+1
-                    for i in range(max(1,i0-m),i0+3):wn[i]-=flesh*pr*(wn[i]-wp[i]);un[i]-=flesh*pr*(un[i]-up[i])
+                    for i in range(max(1,i0-m),i0+3):wn[i]-=flesh*pr*(wn[i]-wp[i]);un[i]-=flesh*pr*(un[i]-up_[i])
                     ge=HB/max(p,1.)                                       # the board: the string slopes from the bridge down to the finger
                     for i in range(max(2,int(p*.45)),i0-1):
                         gap=HB-ge*i+.00025
                         if wn[i]<-gap:wn[i]=-gap+(wn[i]+gap)*restit;buzz+=1
                 if tc>0:
                     m=max(1,int(.006/h[s]))
-                    for i in range(max(1,i0-m),min(N,i0+m+1)):wn[i]-=tc*(wn[i]-wp[i]);un[i]-=tc*(un[i]-up[i])
+                    for i in range(max(1,i0-m),min(N,i0+m+1)):wn[i]-=tc*(wn[i]-wp[i]);un[i]-=tc*(un[i]-up_[i])
             if pr==0:
                 gs=(HB-.004)/N
                 for i in range(int(N*.55),N-2):
@@ -81,9 +93,9 @@ def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,P
         yb=0.;yu=0.;o0=0.;o1=0.
         for m in range(M):
             f=fz[m]*(Fz+Ff)+fy[m]*Fy;qd[m]+=k*(f/mm[m]-2*zm[m]*wm[m]*qd[m]-wm[m]**2*q[m]);q[m]+=k*qd[m];yb+=fz[m]*q[m];yu+=fy[m]*q[m];o0+=rad[0,m]*qd[m];o1+=rad[1,m]*qd[m]
-        out[0,n]=o0;out[1,n]=o1;out[2,n]=Fz;out[3,n]=Fy
+        o0+=nail[3]*air;o1+=nail[3]*air;out[0,n]=o0;out[1,n]=o1;out[2,n]=Fz;out[3,n]=Fy
     return buzz
-DEF=dict(TEN=72.,EA=9000.,s0=[0.257, 0.282, 0.814, 0.823, 0.822, 1.334, 1.581],s1=[0.001089, 0.001017, 0.000697, 0.00139, 0.001181, 0.000795, 0.000834],B=1.5e-5,flesh=.0003,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,scrape=.015,seed=3,side=.45,ang=.9)
+DEF=dict(TEN=72.,EA=9000.,s0=[0.257, 0.282, 0.814, 0.823, 0.822, 1.334, 1.581],s1=[0.001089, 0.001017, 0.000697, 0.00139, 0.001181, 0.000795, 0.000834],B=1.5e-5,flesh=.0003,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,nail=(0.178,0.00609,0.151,0,0.15),slip=(0.002345,1.9),contact=.022,csd=.004,seed=3,side=.45,ang=.9)
 BODY=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'body.json')))
 def body(C):
     """the modes of a real guqin box, driven at the bridge (body.json: where they come from is in docs/PHYSICS.md)"""
@@ -133,7 +145,7 @@ def score(ev,opens,end,damps=(),C=DEF):
                 i0,i1=ix(t0+e['stop']),ix(t0+e['stop']+.1);PR[s,i0-2:]=0;RUB[s,i0-2:]=0;XF[s,i0:]=.2;TC[s,i0:i1]=.06;cur=None
             if how not in'uy':
                 so=SOFT[how];x=PLACE.get(how) or (float(pos(e['p']))-.03 if how=='q' else float(pos(by[s][j-1]['p']))-.02 if j else .3);x*=1 if how in'zq' else rg.uniform(.93,1.07);v=e['v']
-                PL[s].append((t0,C['force']*v**1.35*(.55 if how in'zq' else 1)*(1.25 if how=='h' else 1),x,C['ang']+rg.uniform(-.12,.12),.007,.0001+.0002*so,.001+.003*so))
+                PL[s].append((t0,C['force']*v**1.35*(.55 if how in'zq' else 1)*(1.25 if how=='h' else 1),x,C['ang']+rg.uniform(-.12,.12),float(np.clip(rg.normal(C['contact'],C['csd']),.006,.03)) if j==0 else float(min(np.clip(rg.normal(C['contact'],C['csd']),.006,.03),.35*(t0-by[s][j-1]['t'])+.002)),.0001+.0002*so,.001+.003*so))
     for d in damps:                                                      # the palm lies on all strings; a finger that held one lets go until its next note
         TC[:,ix(d):ix(d+.12)]=.15;XF[:,ix(d):ix(d+.12)]=.2;K.append((d,.012,6.))
         for s in range(7):PR[s,max(0,ix(d)-2):max(ix(d+.12),ix(min((e['t'] for e in by[s] if e['t']>d),default=end)-.13))]=0
@@ -146,7 +158,7 @@ def _part(a):
     for s,p in enumerate(PL):
         for j,(t0,F,x,g,up,rl,w) in enumerate(p):PT[s,j]=int(t0*SR)-b0;PF[s,j]=F;PX[s,j]=x;PA[s,j]=g;PRR[s,j]=(int(up*SR),max(3,int(rl*SR)));PW[s,j]=w
     K=[q for q in K if b0<=q[0]*SR<n1] or [(-9.,.004,0.)];steps=n1-b0;out=np.zeros((4,steps),np.float32)
-    b=run(steps,NN,h,mu,np.full(7,C['TEN']),np.full(7,C['EA']),kap,np.array(C['s0']),s1,W,U,XF,PR,TC,RUB,PN,PT,PF,PX,PA,PRR,PW,wm,zm,fz,fy,mm,rad,C['scrape'],C['holdv'],C['holdu'],C['flesh'],C['restit'],np.array([int(x[1]*SR) for x in K]),np.array([int(x[0]*SR)-b0 for x in K]),np.array([x[2] for x in K]),out,1)
+    b=run(steps,NN,h,mu,np.full(7,C['TEN']),np.full(7,C['EA']),kap,np.array(C['s0']),s1,W,U,XF,PR,TC,RUB,PN,PT,PF,PX,PA,PRR,PW,wm,zm,fz,fy,mm,rad,np.array(C['nail']),np.array(C['slip']),1.6-1.2*np.clip((PW-.001)/.003,0,1),C['holdv'],C['holdu'],C['flesh'],C['restit'],np.array([int(x[1]*SR) for x in K]),np.array([int(x[0]*SR)-b0 for x in K]),np.array([x[2] for x in K]),out,1)
     return out[:,pre:],b
 def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
     """-> left, right, and the two bridge forces, before the room"""
@@ -165,10 +177,13 @@ def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
         out[:,a:a+y.shape[1]]+=y
     return out,sum(r[1] for r in R)
 
-ROOM=dict(wet=-6.,t=[1.8,1.8,1.6,1.1])                                  # dB, and seconds to fade by 60 dB in four bands
+ROOM=dict(seed=57,early=(0.0712,3.65),wet=-6.,t=[1.8,1.8,1.6,1.1])                                  # dB, and seconds to fade by 60 dB in four bands
 def finish(o,room=ROOM):
     """what the box radiates -> the same in a room, stereo"""
-    y=o[:2]/np.abs(o[:2]).max();r=np.random.default_rng(1);n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);m=y.mean(0);out=[]
+    y=o[:2]/np.abs(o[:2]).max();r=np.random.default_rng(room.get('seed',1));n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);out=[]
+    if room.get('early'):                                                # table, walls and the wood itself: dense first reflections blur the pulse of every period
+        T,w=room['early'];h=r.normal(size=(2,int(2*T*SR)))*10**(-3*np.arange(int(2*T*SR))/SR/T);h[:,:30]=0;h*=10**(w/20)/np.sqrt((h**2).sum(1))[:,None];y=np.stack([c+fftconvolve(c,x)[:len(c)] for c,x in zip(y,h)])
+    m=y.mean(0)
     for c in range(2):
         x=np.zeros(n)
         for (lo,hi),T in zip(((60,250),(250,1000),(1000,4000),(4000,12000)),room['t']):

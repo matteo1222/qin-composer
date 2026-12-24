@@ -5,7 +5,7 @@
 | What you hear | What is simulated |
 |---|---|
 | ring and decay | tension, stiffness and two losses per string, in two directions of swing |
-| 強撥 | the finger pushes the string aside and lets go; the nail crosses the winding first (`scrape`); tension rises with a wide swing, so a hard pluck starts sharp; a very wide swing hits the board (煞音) |
+| 強撥 | the nail lands on the string, drags across its winding for about 22 ms, slips in jerks and lets go (`nail` = click, scratch, slip, air, darkness; `slip` = when and how deep; `contact`, `csd` = how long); tension rises with a wide swing, so a hard pluck starts sharp; a very wide swing hits the board (煞音) |
 | 綽, 注, 吟, 猱 | the holding point moves along the string; winding ridges pass under the finger and push the string and the board (`rub`) |
 | 泛音 | a light touch at a node, nothing else |
 | body, other strings answering | all strings end on one bridge that drives the body modes and is moved by them |
@@ -31,3 +31,11 @@ No recording is stored here, only fitted numbers.
 It is the same guqin as the calibration notes, so this does not show how well it fits other instruments.
 
 Still different: the level of single partials; the first 60 ms are about 5 dB too strong in several octaves; stopped notes, slides and harmonics were not compared with a recording yet; how the box answers a push across the strings (`side`) is a guess.
+
+## The attack (measured on seven open strings and 138 song notes, Freesound RafaelCaro 176266 and 176265, CC BY 4.0)
+
+- A real pluck has two stages. The nail touches the string, then lets go about 23 ms later (open strings 9 to 26 ms; song notes, median 13 ms). Between the two there is a click and a scratch, 8 to 13 dB below the release above 4 kHz. Before this the simulation had only the release.
+- Between 2 and 6 kHz the old simulation repeated one identical pulse every period (unevenness of the period envelope 1.07; real 0.27). Longer ringing high body modes, irregular slips and dense first reflections (`ROOM['early']`) bring it to about 0.3.
+- Band levels in the contact and in the first 160 ms are mostly within 5 dB of the recording; the worst are 8 to 14 kHz at the release, 6 to 8 dB weak, and 2 to 4 kHz just before it, up to 11 dB strong.
+- Price: on 22 song notes held out from the fit, single partials are off by 9.6 dB (9.1 before) and their decay by 10.3 dB/s (8.6 before). Real against real gives 3.7 and 7.7.
+- The room seed was picked from 160 on the calibration half. That nail noise falls as the finger turns from nail to flesh is an estimate.
