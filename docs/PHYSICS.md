@@ -8,21 +8,26 @@
 | 強撥 | the finger pushes the string aside and lets go; the nail crosses the winding first (`scrape`); tension rises with a wide swing, so a hard pluck starts sharp; a very wide swing hits the board (煞音) |
 | 綽, 注, 吟, 猱 | the holding point moves along the string; winding ridges pass under the finger and push the string and the board (`rub`) |
 | 泛音 | a light touch at a node, nothing else |
-| body, other strings answering | all strings end on one bridge that drives 48 body modes and is moved by them |
-| box and microphone colour | one smooth curve for the whole instrument (`CURVE`) with the box resonances on it, one value a semitone (`FINE`), then a room |
+| body, other strings answering | all strings end on one bridge that drives the body modes and is moved by them |
+| the box | 79 modes in `body.json`: bridge motion and radiation of a real guqin, then a room |
 
-## How it was fitted
+## Where the numbers come from
 
-A master's recording of one piece and our render of the same notes went through the same measurement (174 notes of .55 s or longer). Only the numbers were kept, not the audio. Mean absolute difference from the recording:
+* **Bridge motion** (how much the box gives, and so how fast it takes energy from the strings): the admittance curve of guqin A in C. Waltham, Y. Lan and E. Koster, *Vibroacoustics of the Guqin*, ISMA 2014, figure 4, read from the figure and refitted as modes to 850 Hz (mean difference 1.7 dB). Modes above 1.2 kHz are spread at random with about the density the paper gives. The box is far stiffer than the invented one used before.
+* **String losses** (`s0`, `s1` for each string): seven open strings recorded close up by RafaelCaro, [Guqin-open-strings](https://freesound.org/people/RafaelCaro/sounds/176266/), CC BY 4.0.
+* **Radiation of each mode** (`r`): fitted to the partials of those seven notes and of 28 open notes in [Guqin-song](https://freesound.org/people/RafaelCaro/sounds/176265/), same player and, by its tuning and date, the same guqin, CC BY 4.0. The fitted curve is weak below 400 Hz, climbs until about 1 kHz and is flat above. The paper, on another guqin and with another method, also found weak sound below 400 to 600 Hz (it stops at 1.2 kHz).
 
-| | `sound.py` | `physics.py` |
-|---|---|---|
-| level of the partials (dB, thirds of an octave) | 12.9 | 3.9 |
-| attack, first 120 ms, by octave (dB) | 14.1 | 3.0 |
-| attack above 2 kHz (dB) | 24.4 | 3.8 |
-| decay of the partials (dB/s) | 22.0 | 12.5 |
-| sound between the partials (dB) | 21.2 | 11.3 |
+No recording is stored here, only fitted numbers.
 
-`CURVE` and the losses were fitted on this same recording, so the table shows the fit, not a test on unseen music.
+## Test on notes that were not used
 
-Still different: the recording has about 7 to 10 dB more sound between the partials, some of it other strings, room and recording noise that were not separated. The body has invented modes under a fitted curve, not the measured modes of one instrument.
+22 other open notes of Guqin-song. Partials within 45 dB of the note, mean absolute difference from the typical real note:
+
+| | before (`CURVE`, `FINE`) | now | real notes, one half against the other |
+|---|---|---|---|
+| level of the partials (dB) | 11.0 | 9.1 | 3.7 |
+| decay of the partials (dB/s) | 10.5 | 8.6 | 7.7 |
+
+It is the same guqin as the calibration notes, so this does not show how well it fits other instruments.
+
+Still different: the level of single partials; the first 60 ms are about 5 dB too strong in several octaves; stopped notes, slides and harmonics were not compared with a recording yet; how the box answers a push across the strings (`side`) is a guess.

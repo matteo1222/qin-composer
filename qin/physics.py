@@ -9,8 +9,8 @@ Every string moves in two directions (w up and down, u across the strings) on a 
 * the left hand is a point that holds the string on the board; it moves, and the winding of the string rubs under it
 * all strings end on one bridge that drives the body and is moved by it, so the other strings answer by themselves
 """
-import numpy as np,numba as nb
-from scipy.signal import firwin2,fftconvolve
+import json,os,numpy as np,numba as nb
+from scipy.signal import fftconvolve
 SR=44100;L=1.10;HB=.0145                                               # string length, bridge height over the board (metres)
 F0=[65.4,73.4,87.3,98.,110.,130.8,146.8]
 CT=16                                                                  # control values every 16 samples
@@ -83,12 +83,12 @@ def run(steps,NN,h,mu,T0,EA,kap,s0,s1,W,U,XF,PRESS,TOUCH,RUB,PN,PT,PF,PX,PA,PR,P
             f=fz[m]*(Fz+Ff)+fy[m]*Fy;qd[m]+=k*(f/mm[m]-2*zm[m]*wm[m]*qd[m]-wm[m]**2*q[m]);q[m]+=k*qd[m];yb+=fz[m]*q[m];yu+=fy[m]*q[m];o0+=rad[0,m]*qd[m];o1+=rad[1,m]*qd[m]
         out[0,n]=o0;out[1,n]=o1;out[2,n]=Fz;out[3,n]=Fy
     return buzz
-DEF=dict(TEN=72.,EA=9000.,s0=[.2]*7,s1=[1.0e-3]*7,B=1.5e-5,flesh=.0003,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,scrape=.12,modes=48,seed=3,mass=.6,ang=.9)
+DEF=dict(TEN=72.,EA=9000.,s0=[0.257, 0.282, 0.814, 0.823, 0.822, 1.334, 1.581],s1=[0.001089, 0.001017, 0.000697, 0.00139, 0.001181, 0.000795, 0.000834],B=1.5e-5,flesh=.0003,holdv=1.,holdu=1.,restit=.15,rub=.011,force=6.,tap=1.2,scrape=.015,seed=3,side=.45,ang=.9)
+BODY=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'body.json')))
 def body(C):
-    """the modes of the wooden box; how strongly each one sounds is fitted later by one smooth curve"""
-    r=np.random.default_rng(C['seed']);M=C['modes'];f=95*np.exp(np.linspace(0,np.log(7500/95),M))*(1+r.uniform(-.035,.035,M));z=r.uniform(.013,.024,M)*(1+f/9000)
-    fz=r.uniform(.45,1.,M)*r.choice([-1,1],M);fy=.4*r.uniform(.3,1.,M)*r.choice([-1,1],M);m=C['mass']*(1+f/1500)
-    g=r.uniform(.6,1.,(2,M));return 2*np.pi*f,z,fz,fy,m,np.sign(fz)*g*(f/300)**.5
+    """the modes of a real guqin box, driven at the bridge (body.json: where they come from is in docs/PHYSICS.md)"""
+    f,Q,a,r=(np.array(BODY[k],float) for k in 'fQar');M=len(f);g=np.random.default_rng(C['seed'])
+    fy=C['side']*g.uniform(.5,1.4,M)*g.choice([-1,1],M);return 2*np.pi*f,.5/Q,np.ones(M),fy,1/a,r/a
 SOFT={'g':.5,'t':.05,'c':.25,'z':.6,'q':.15,'h':.2,'m':.45,'i':.08,'d':.65,'a':.15,'b':.05,'o':.3}
 PLACE={'g':.105,'t':.085,'c':.095,'h':.09,'m':.09,'i':.10,'d':.115,'a':.11,'b':.075,'o':.075}
 ss=lambda x:(lambda x:x*x*(3-2*x))(np.clip(x,0,1))
@@ -133,7 +133,7 @@ def score(ev,opens,end,damps=(),C=DEF):
                 i0,i1=ix(t0+e['stop']),ix(t0+e['stop']+.1);PR[s,i0-2:]=0;RUB[s,i0-2:]=0;XF[s,i0:]=.2;TC[s,i0:i1]=.06;cur=None
             if how not in'uy':
                 so=SOFT[how];x=PLACE.get(how) or (float(pos(e['p']))-.03 if how=='q' else float(pos(by[s][j-1]['p']))-.02 if j else .3);x*=1 if how in'zq' else rg.uniform(.93,1.07);v=e['v']
-                PL[s].append((t0,C['force']*v**1.35*(.55 if how in'zq' else 1)*(1.25 if how=='h' else 1),x,C['ang']+rg.uniform(-.12,.12),.007,.00022+.0011*so,.0018+.005*so))
+                PL[s].append((t0,C['force']*v**1.35*(.55 if how in'zq' else 1)*(1.25 if how=='h' else 1),x,C['ang']+rg.uniform(-.12,.12),.007,.0001+.0002*so,.001+.003*so))
     for d in damps:                                                      # the palm lies on all strings; a finger that held one lets go until its next note
         TC[:,ix(d):ix(d+.12)]=.15;XF[:,ix(d):ix(d+.12)]=.2;K.append((d,.012,6.))
         for s in range(7):PR[s,max(0,ix(d)-2):max(ix(d+.12),ix(min((e['t'] for e in by[s] if e['t']>d),default=end)-.13))]=0
@@ -150,7 +150,6 @@ def _part(a):
     return out[:,pre:],b
 def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
     """-> left, right, and the two bridge forces, before the room"""
-    import os
     from multiprocessing import get_context
     end=end+tail;S=score(ev,opens,end,damps,C);n=(int(end*SR)//CT-1)*CT;jobs=jobs or os.cpu_count();m=max(1,min(jobs,int(end/12)));cut=[int(n*i/m)//CT*CT for i in range(m+1)];X=int(.02*SR);A=[]
     for a,b in zip(cut,cut[1:]):
@@ -166,16 +165,10 @@ def play(ev,opens,end,damps=(),C=DEF,tail=2.5,jobs=None):
         out[:,a:a+y.shape[1]]+=y
     return out,sum(r[1] for r in R)
 
-# how strongly the box and the microphone pass each third of an octave from 62.5 Hz (dB): one curve for the whole instrument, fitted to a master's recording
-CURVE=[-15,-15,-13,-12,-11,-5.5,.4,0,-2.7,-.5,5.5,9.2,9.8,11.7,15.1,16,15.3,14.7,13.2,11.9,9.9,7.5]
-# the resonances of the box on top of it: one value a semitone from C2 (dB)
-FINE=[2.5,2.4,2.8,2.0,-3.0,-6.2,-5.7,-6.3,-8.1,-8.0,-5.5,0.3,2.2,-1.2,-7.1,-10.0,-12.5,-12.0,-0.9,4.8,6.0,6.0,3.0,0.7,0.6,0.2,0.1,2.1,4.1,5.1,-1.0,-5.4,-5.1,-4.2,1.9,2.9,-0.9,-0.8,1.4,2.6,0.3,-3.3,-3.0,0.5,4.7,6.8,2.8,-2.1,-1.0,0.0,2.8,5.5,4.3,4.0,2.6,2.7,5.6,6.8,5.0,3.8]
 ROOM=dict(wet=-6.,t=[1.8,1.8,1.6,1.1])                                  # dB, and seconds to fade by 60 dB in four bands
-def finish(o,curve=CURVE,room=ROOM,fine=FINE):
-    """bridge motion -> what a microphone in a room hears, stereo"""
-    g=np.asarray(curve,float);f=np.r_[0,30,62.5*2**(np.arange(22)/3),11000,16000,22050];h=firwin2(4097,f/22050,10**(np.r_[g[0]-25,g[0]-12,g,g[-1]+5,g[-1]+3,g[-1]-25]/20))
-    f=65.406*2**(np.arange(60)/12);d=np.asarray(fine,float);e=firwin2(8193,np.r_[0,40,f,2500,22050]/22050,10**(np.r_[d[0],d[0],d,d[-7:].mean(),d[-7:].mean()]/20));h=np.convolve(h,e)[4096:-4096]
-    y=np.stack([fftconvolve(c,h)[2048:2048+len(c)] for c in o[:2]/np.abs(o[:2]).max()]);r=np.random.default_rng(1);n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);m=y.mean(0);out=[]
+def finish(o,room=ROOM):
+    """what the box radiates -> the same in a room, stereo"""
+    y=o[:2]/np.abs(o[:2]).max();r=np.random.default_rng(1);n=int(1.6*SR);t=np.arange(n)/SR;q=np.fft.rfftfreq(n,1/SR);m=y.mean(0);out=[]
     for c in range(2):
         x=np.zeros(n)
         for (lo,hi),T in zip(((60,250),(250,1000),(1000,4000),(4000,12000)),room['t']):
