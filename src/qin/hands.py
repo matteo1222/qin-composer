@@ -11,6 +11,7 @@ from .strings import string as string_of
 
 STRIKE = 0.008  # seconds from the first touch of 罨 to full pressure
 LEAD = 0.5  # seconds before the first note, so that the first finger can arrive
+RUB, RUB_SPEED = 1.5e-6, 0.35  # metres the winding lifts a finger that slides this fast (m/s) or faster; slow ones are silent
 FIRM, RESTING = 7.0, 0.3  # newtons: a finger that stops the string, a finger that only quiets it
 
 # A stiff string stopped short sounds sharp, so a player's ear moves the finger back: cents, by string and semitones.
@@ -147,7 +148,7 @@ def _path(note, seconds):
     shake = note.shake or ((0.10, 3.6) if seconds > 0.6 and not note.moves and note.stroke not in (None, "掐起") else None)
     if shake:
         width, rate = shake
-        p += width * np.sin(2 * np.pi * rate * t - 1.2) * ease((t - 0.16) / 0.25) * np.exp(-0.4 * t)
+        p += width * np.sin(2 * np.pi * rate * t - 1.2) * ease((t - 0.16) / 0.25) * np.exp(-0.4 * t) * (1 - ease((t - 2.5) / 2))
     return p
 
 
@@ -223,7 +224,9 @@ def play(performance, sustain=1.0, tail=3.0, seed=4):
             nxt = min((n.time + LEAD for n in mine if n.time > hush + 0.01), default=seconds)
             left.press[left.row(t) : left.row(max(t + 0.12, nxt - 0.13))] = 0
             left.rest(t, t + 0.16, 0.42, damping=6.0)
-        motion[:, s] = left.place, left.press, left.stiffness, left.damping, np.full(rows, 1.5e-6)
+        speed = np.abs(np.gradient(left.place)) / ROW
+        rub = RUB * np.minimum(1, speed / RUB_SPEED) ** 1.5
+        motion[:, s] = left.place, left.press, left.stiffness, left.damping, rub
     motion[0] = np.clip(motion[0], 0.05, 1.10)
     return Hands(motion, plucks, seconds)
 

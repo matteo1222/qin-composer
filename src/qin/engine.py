@@ -11,13 +11,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .strings import LENGTH, board_gap
+from .strings import LENGTH, MOST, board_gap
 
 RATE = 44100
 HOLD = 16  # samples per row of hand motion
 ROW = HOLD / RATE  # seconds
 CHANNELS = 16
-PARTIALS, WOOD_MODES, RIM_SHAPES = 192, 112, 16
+PARTIALS, WOOD_MODES, RIM_SHAPES = MOST, 112, 16
 GRID, GRID_STEP = 4481, 0.00025
 BOARD_POINTS = 97  # places along the string where the board's shapes are known
 NEAR_X = np.linspace(0.03, 1.09, 48)

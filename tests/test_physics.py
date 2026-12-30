@@ -6,6 +6,9 @@ import pytest
 from qin import hands
 from qin.engine import HOLD, RATE
 from qin.instrument import instrument, wood
+from qin.performance import read
+from qin.score import TUNINGS, midi
+from qin.sound import simulate
 from qin.strings import DIAMETER, LENGTH, OPEN_HZ, string
 
 SECONDS = 1.6
@@ -51,6 +54,21 @@ def test_a_finger_shortens_the_string(semitones):
     y = play(5, stop=float(hands.place_of(5, semitones)))
     hz = OPEN_HZ[5] * 2 ** (semitones / 12)
     assert abs(cents(loudest_near(y, hz)[0], hz)) < 15
+
+
+@pytest.mark.parametrize("tuning", [*TUNINGS.values(), "C2 C2 F2 G2 A2 C3 D3"])
+def test_every_tuning_can_be_strung(tuning):
+    hz = tuple(440 * 2 ** ((midi(n) - 69) / 12) for n in tuning.split())
+    out = instrument(hz).run(np.zeros((5, 7, 300)), [hands.pluck(1, string(1, hz[1]).tension, 0.03, 0.06, 4.0)], 4000)
+    assert np.isfinite(out).all() and np.ptp(out) > 0
+
+
+@pytest.mark.parametrize("item", ["大9三", "名10六", "大7.9六", "大6.4四"])
+def test_a_held_note_dies_away(item):
+    """A finger that stays put adds nothing: no hiss from the winding, no buzz from the board."""
+    y = simulate(read(f"速30\n{item}*4 -")).mean(1)
+    second = [np.abs(np.fft.rfft(y[int(t * RATE) : int(t * RATE) + RATE] * np.hanning(RATE)))[1000:8000] for t in (0.4, 7)]
+    assert 20 * np.log10(np.linalg.norm(second[1]) / np.linalg.norm(second[0])) < -45
 
 
 def test_a_harmonic_keeps_only_the_partials_with_a_node_under_the_finger():

@@ -70,7 +70,6 @@ typedef struct {
     float wave[STRETCH][2];
     int wave_left;
     int near[NEAR], nears;
-    float near_last[NEAR];
 
     /* the pressing finger */
     V pad[PV], soft[PV];
@@ -237,8 +236,6 @@ static void prune(String *s) {
 /* Which places of the board could this string reach before we look again? */
 static void look_at_board(const Engine *e, String *s, float rate) {
     const float ahead = 1.2f * LOOK / rate * sqrtf(s->tension * s->scale * LENGTH / 2); /* time x wave speed */
-    int old[NEAR], olds = s->nears;
-    memcpy(old, s->near, sizeof old);
     s->nears = 0;
     if (s->slope <= s->reach) return;
     for (int g = 0; g < NEAR; g++) {
@@ -251,9 +248,6 @@ static void look_at_board(const Engine *e, String *s, float rate) {
         }
         float down = ahead * sum(fall);
         if (sum(y) - (down > 0 ? down : 0) > -gap + 3e-4f) continue;
-        int known = 0;
-        for (int j = 0; j < olds; j++) known |= old[j] == g;
-        if (!known) s->near_last[g] = 0;
         s->near[s->nears++] = g;
     }
 }
@@ -521,24 +515,19 @@ static void handle(const Engine *e, int which, String *s, int sample, float dt, 
         for (int j = 0; j < s->nears; j++) height[j] = sum(at_board[j]);
         for (int j = 0; j < s->nears; j++) {
             int at = s->near[j];
-            float before = near[j].y, z = height[j];
             wood_drift(&near[j], fine);
             int under_finger = press > 0 && fabsf(e->near_x[at] - place) <= .012f;
-            float depth = near[j].y - e->near_gap[at] - z;
+            float depth = near[j].y - e->near_gap[at] - height[j];
             if (depth > 0 && !under_finger) {
-                const float hard = 1.2e5f, loss = .6f;
-                float closing = s->near_last[at] != 0 ? ((near[j].y - before) - (z - s->near_last[at])) / fine : 0;
+                /* No loss here: a damper that sees the wood a sample late feeds the string, and a held note hisses for ever. */
+                const float hard = 1.2e5f;
                 float give = s->near_give[at] + near[j].give * fine * fine;
-                float f = (hard * depth + loss * closing) / (1 + (hard + loss / fine) * give);
-                if (f > 0) {
-                    hit[hits] = s->near_shape[at]; hit_force[hits++] = s->scale * f;
-                    for (int l = j + 1; l < s->nears; l++) height[l] += s->near_cross[at][s->near[l]] * f;
-                    wood_push(&near[j], f, fine);
-                    near_on_wood[j] += f / FINE;
-                    z += s->near_give[at] * f;
-                }
+                float f = hard * depth / (1 + hard * give);
+                hit[hits] = s->near_shape[at]; hit_force[hits++] = s->scale * f;
+                for (int l = j + 1; l < s->nears; l++) height[l] += s->near_cross[at][s->near[l]] * f;
+                wood_push(&near[j], f, fine);
+                near_on_wood[j] += f / FINE;
             }
-            s->near_last[at] = z;
         }
     }
 

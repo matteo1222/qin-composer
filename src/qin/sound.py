@@ -107,7 +107,9 @@ def level(y):
 
 def record(performance, sustain=1.0, room=0.8, jobs=None, progress=None):
     """The finished piece: samples x 2 at 44.1 kHz."""
-    y = level(in_room(simulate(performance, sustain, jobs, progress), room))
+    dry = simulate(performance, sustain, jobs, progress)
+    dry = sosfilt(butter(2, 20, "high", fs=RATE, output="sos"), dry, axis=0)  # a finger that leans on the board is no sound
+    y = level(in_room(dry, room))
     fade = min(len(y), int(2.5 * RATE))
     y[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None] ** 2
     return y

@@ -6,7 +6,7 @@ import numpy as np
 
 LENGTH = 1.12  # metres from the bridge (岳山) to the tail (龍齦)
 OPEN_HZ = (65.41, 73.42, 87.31, 98.0, 110.0, 130.81, 146.83)  # 正調: C2 D2 F2 G2 A2 C3 D3
-FASTEST = 19000  # Hz; partials above this are left out
+FASTEST, MOST = 19000, 192  # Hz, and how many partials the engine has room for; the rest nobody hears
 
 STEEL_DENSITY, NYLON_DENSITY = 7850.0, 1140.0
 STEEL_E, NYLON_E = 195e9, 4.6e9
@@ -44,7 +44,8 @@ def string(index: int, hz: float, sustain: float = 1.0) -> String:
     bending *= np.pi / 64
     k = np.arange(1, 400) * np.pi / LENGTH
     w = np.sqrt(tension / mass * k**2 * (1 + bending * k**2 / tension))
-    k, w = k[w < 2 * np.pi * FASTEST], w[w < 2 * np.pi * FASTEST]
+    kept = np.flatnonzero(w < 2 * np.pi * FASTEST)[:MOST]
+    k, w = k[kept], w[kept]
     f = w / 2 / np.pi
     air = (2 * np.pi * 1.81e-5 + 2 * np.pi * d * np.sqrt(np.pi * 1.81e-5 * 1.2 * f)) / (2 * mass)
     inside = np.pi * f * (STRETCH_LOSS[index] + BEND_LOSS[index] * bending * k**2 / tension) / sustain
