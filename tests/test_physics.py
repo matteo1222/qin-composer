@@ -132,7 +132,7 @@ def test_louder_plucks_are_louder_and_brighter():
         f = np.fft.rfftfreq(len(y[part]), 1 / RATE)
         return s[f > 2000].sum() / s.sum()
 
-    assert np.std(hard[part]) > 1.7 * np.std(soft[part]) and bright(hard) > bright(soft)
+    assert np.std(hard[part]) > 2.5 * np.std(soft[part]) and bright(hard) > bright(soft)
 
 
 BANDS = [(50, 250), (250, 500), (500, 1000), (1000, 2000), (2000, 3500)]

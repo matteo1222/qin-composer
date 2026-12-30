@@ -83,7 +83,8 @@ def pluck(
     u = np.clip(t / lasts, 0, 1)
     start = -side * (touch.tip + strings.diameter[string] / 2 + 0.0008)
     across = start + side * (reach + 0.0035) * u**1.25 + side * np.clip(t - lasts, 0, 0.03) * speed * 1.2
-    height = -0.0014 * depth - 0.0005 * force / 3 + 0.10 * np.clip(t - lasts - 0.004, 0, 1)
+    # A light stroke also hooks the string less deeply. With one depth for all, soft and loud sound alike.
+    height = -(0.0003 + 0.001325 * force / 3) * depth + 0.10 * np.clip(t - lasts - 0.004, 0, 1)
     leaning = lean[0] + (lean[1] - lean[0]) * np.clip((t / lasts - 0.35) / 0.65, 0, 1) ** 1.5
     nail = (
         x,
