@@ -36,12 +36,13 @@ def check(score, performance):
                 hint = "- holds one more beat, *2 is two beats, [ ] puts several notes in one"
                 add(warnings, bar.line, f"this bar has {float(bar.beats):g} beats, the score says {score.meter}", hint)
 
-    mode = {m % 12 for m in score.open_strings} | {midi(n + "2") % 12 for n in score.extra}
+    mode = {round(m) % 12 for m in score.open_strings} | {midi(n + "2") % 12 for n in score.extra}
     strange = set()
     for i, n in enumerate(notes):
         ends = [n.pitch] if n.kind == "harmonic" else [n.pitch, score.open_strings[n.string] + n.end_place]
         for p in dict.fromkeys(ends):
-            if n.kind != "harmonic" and abs(p - round(p)) > 0.3:
+            cents = p - score.open_strings[n.string] % 1  # a qin tuned low as a whole is in tune
+            if n.kind != "harmonic" and abs(cents - round(cents)) > 0.3:
                 add(warnings, n.line, f"the note at {n.time:.1f} s falls between two semitones", "is the 徽 right?")
             elif round(p) % 12 not in mode:
                 strange.add(i)

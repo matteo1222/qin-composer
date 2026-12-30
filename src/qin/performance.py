@@ -21,6 +21,7 @@ from .score import (
     Mark,
     Mistake,
     ScoreError,
+    Shake,
     Slide,
     Sweep,
     Tone,
@@ -48,6 +49,8 @@ class Note:
     chord: bool = False
     bar: int = 0
     line: int = 0
+    column: int = 0
+    part: int = 0  # which one of several joined by +
 
     @property
     def end_place(self):
@@ -212,6 +215,9 @@ class _Hands:
         for a in t.after:
             if isinstance(a, Slide):
                 moves.append([(0.5 if a.at is None else a.at) * seconds, semitones(a.hui), a.seconds])
+            elif isinstance(a, Shake):
+                width, rate = SHAKES[a.word]
+                more["shake"] = (a.by or width, a.rate or rate)
             elif a in SHAKES:
                 more["shake"] = SHAKES[a]
             else:
@@ -251,9 +257,10 @@ class _Hands:
             self.note(dict(base, time=time), held.string, "stopped", semitones(p.hui), "掐起", finger="名")
 
     def beat(self, start, seconds, level, item, bar):
-        for part in item.parts:
+        for i, part in enumerate(item.parts):
             loud = getattr(part, "loud", None)
-            base = dict(time=start, loudness=_loud(loud) if loud else level, seconds=seconds, bar=bar, line=item.where.line)
+            base = dict(time=start, loudness=_loud(loud) if loud else level, seconds=seconds, bar=bar)
+            base.update(line=item.where.line, column=item.where.column, part=i)
             if isinstance(part, Tone):
                 self.tone(part, base, seconds, len(item.parts) > 1)
             elif isinstance(part, LeftOnly):
@@ -261,8 +268,8 @@ class _Hands:
             elif isinstance(part, Sweep):
                 stroke, gap = SWEEPS[part.word]
                 step = 1 if part.last > part.first else -1
-                for i, s in enumerate(range(part.first, part.last + step, step)):
-                    self.note(dict(base, time=start + i * (part.gap or gap)), s, "open", 0.0, stroke)
+                for k, s in enumerate(range(part.first, part.last + step, step)):
+                    self.note(dict(base, time=start + k * (part.gap or gap)), s, "open", 0.0, stroke)
             elif isinstance(part, Hush):
                 self.hushes.append(start)
             elif isinstance(part, Hold) and self.notes and len(item.parts) == 1:

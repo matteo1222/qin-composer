@@ -56,13 +56,21 @@ qin fmt song.qin                 # one canonical way to write everything
 qin show song.qin                # every note: when, how, which pitch
 qin render song.qin -o song.mp3  # write a recording
 qin verify song.qin              # listen to the recording, compare it with the score
+qin reverse take.mp3 -o take.qin # a recording of a real qin, back to a score
+qin compare take.mp3 take.qin    # what is still different, note by note
 ```
 
-`qin help render` lists the options, such as `--sustain` for longer ringing, `--strings silk` for 絲弦 and `--room` for the space around the qin. `check`, `show` and `verify` have `--json`, and `-` reads a score from standard input. [docs/timeline.md](docs/timeline.md) describes the JSON for games and animation.
+`qin help render` lists the options, such as `--sustain` for longer ringing, `--strings silk` for 絲弦, `--space study` for a small room instead of a hall, and `--room` for how much of it you hear. `check`, `show` and `verify` have `--json`, and `-` reads a score from standard input. [docs/timeline.md](docs/timeline.md) describes the JSON for games and animation.
 
 ## How it knows it is right
 
 `qin verify` hears only the finished recording. It measures the pitch of every note that stands still long enough, notices notes that nobody plucked, and exits with 1 if anything is wrong. The tests also move every note of the examples by a semitone and expect the ear to object to at least 95% of them. [docs/verification.md](docs/verification.md) says what it can and cannot hear.
+
+## From a recording to a score
+
+`qin reverse` listens to a real qin and writes what was played: when, which pitch, slides, 吟猱, how loud. `qin compare` renders that score, measures both sounds with the same ruler and names the largest gaps, so they can be fixed one by one. The ear is a small network that learned only from random playing on the simulated qin, so no recording is in it.
+
+For a coding agent there is a skill, [skills/reverse-qin](skills/reverse-qin/SKILL.md): it keeps what was measured apart from what was guessed, and works until two rounds bring nothing. Copy the folder to where your agent looks for skills, such as `.claude/skills/`.
 
 ## Where this is going
 

@@ -26,6 +26,7 @@ from .score import (
     Score,
     ScoreError,
     Section,
+    Shake,
     Slide,
     Sweep,
     Tone,
@@ -37,13 +38,16 @@ _NUM = r"\d+(?:\.\d+)?|\.\d+"
 _HUI = r"\d+(?:\.\d+)?"
 _S = f"[{STRINGS}]"
 _WORDS = "|".join(sorted([*COMPOUND, *STROKES], key=len, reverse=True))
-_SHAKE = "|".join(sorted([*SHAKES, *NUDGES], key=len, reverse=True))
+_SHAKE = "|".join(sorted(NUDGES, key=len, reverse=True))
+_YIN = "|".join(sorted(SHAKES, key=len, reverse=True))
 _LOUD = "|".join(sorted(LOUDNESS, key=len, reverse=True)) + r"|力\d+"
 _TONE = re.compile(
     rf"(?:(?P<approach>大綽|綽|注)(?P<by>{_NUM})?(?:~(?P<time>{_NUM}))?)?(?P<left>[散泛大食中名跪])(?P<hui>{_HUI})?"
-    rf"(?:(?P<stroke>{_WORDS})(?:@(?P<gap>{_NUM}))?)?(?P<string>{_S})(?P<after>(?:{_SHAKE}|[上下]{_HUI}(?:@(?:{_NUM}))?(?:~(?:{_NUM}))?)*)(?P<loud>{_LOUD})?"
+    rf"(?:(?P<stroke>{_WORDS})(?:@(?P<gap>{_NUM}))?)?(?P<string>{_S})(?P<after>(?:{_SHAKE}|(?:{_YIN})(?:{_NUM})?(?:~(?:{_NUM}))?|[上下]{_HUI}(?:@(?:{_NUM}))?(?:~(?:{_NUM}))?)*)(?P<loud>{_LOUD})?"
 )
-_AFTER = re.compile(rf"(?P<word>[上下])(?P<hui>{_HUI})(?:@(?P<at>{_NUM}))?(?:~(?P<time>{_NUM}))?|{_SHAKE}")
+_AFTER = re.compile(
+    rf"(?P<word>[上下])(?P<hui>{_HUI})(?:@(?P<at>{_NUM}))?(?:~(?P<time>{_NUM}))?|(?P<yin>{_YIN})(?P<by>{_NUM})?(?:~(?P<rate>{_NUM}))?|{_SHAKE}"
+)
 _LEFT = re.compile(
     rf"(?:(?P<lift>爪起|帶起|推出)|(?P<pinch>掐起)(?P<pinch_hui>{_HUI})(?:@(?P<gap>{_NUM}))?"
     rf"|(?P<walk>走)(?P<walk_hui>{_HUI})(?P<walk_string>{_S})?|(?P<strike>罨)(?P<finger>[大中名])?(?P<strike_hui>{_HUI})(?P<strike_string>{_S}))(?P<loud>{_LOUD})?"
@@ -66,7 +70,11 @@ def _part(text):
         return Hush()
     if m := _TONE.fullmatch(text):
         after = tuple(
-            Slide(a["word"], float(a["hui"]), _float(a["at"]), _float(a["time"])) if a["word"] else a[0]
+            Slide(a["word"], float(a["hui"]), _float(a["at"]), _float(a["time"]))
+            if a["word"]
+            else Shake(a["yin"], _float(a["by"]), _float(a["rate"]))
+            if a["yin"] and (a["by"] or a["rate"])
+            else a[0]
             for a in _AFTER.finditer(m["after"])
         )
         return Tone(m["left"], STRINGS.index(m["string"]), _float(m["hui"]), m["stroke"], _float(m["gap"]),

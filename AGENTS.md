@@ -24,6 +24,9 @@ text ──parser──> Score ──performance──> Performance ──hands�
 | `sound.py` | threads, room, level, files |
 | `ear.py` | listens to a finished recording and compares it with the score |
 | `timeline.py` | the performance as JSON |
+| `hearing.py` | a small network that hears plucks, pitch, kind and string; runs on numpy, weights in `data/ear.npz` |
+| `transcribe.py` | a recording to notes, strings, slides and `.qin` text |
+| `compare.py` | a recording against our rendering of its score |
 | `cli.py` | the `qin` command |
 
 Every arrow goes one way. `ear.py` must never look at how the sound was made, or it stops being a check.

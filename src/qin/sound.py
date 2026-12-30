@@ -149,6 +149,26 @@ def can_write(path):
         raise OSError(f"cannot write {path}: there is no folder {os.path.dirname(path)}")
 
 
+def load(path):
+    """Samples x channels, and the rate, of any recording. All but 16 bit .wav needs ffmpeg."""
+    if not os.path.exists(path):
+        raise OSError(f"there is no {path}")
+    if not shutil.which("ffmpeg"):
+        try:
+            with wave.open(path, "rb") as f:
+                if f.getsampwidth() != 2:
+                    raise wave.Error
+                data = np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, f.getnchannels())
+                return data.astype(np.float32) / 32768, f.getframerate()
+        except (wave.Error, EOFError):
+            raise OSError(f"cannot read {path}: only 16 bit .wav works without ffmpeg") from None
+    command = ["ffmpeg", "-loglevel", "error", "-i", path, "-f", "f32le", "-ac", "2", "-ar", str(RATE), "-"]
+    done = subprocess.run(command, capture_output=True, check=False)
+    if done.returncode or not done.stdout:
+        raise OSError(f"cannot read {path}: {done.stderr.decode(errors='replace').strip().splitlines()[-1:] or 'no sound in it'}")
+    return np.frombuffer(done.stdout, "<f4").reshape(-1, 2), RATE
+
+
 def wav_bytes(y):
     """16 bit stereo."""
     out = io.BytesIO()

@@ -19,7 +19,7 @@ If you leave out the right hand, it is 勾 for strings 一 to 五 and 挑 for �
 | `-` | hold for one more beat |
 | `散一+大9四` | together (撮) |
 
-Places are in 徽 and 分, `1` to `13.9`. A place that is almost in tune is taken as in tune, as a player's ear would do.
+Places are in 徽 and 分, `1` to `13.9`. A place that is almost in tune is taken as in tune, as a player's ear would do. With 厘, a second decimal, a place is exact: `大7.94三` is where somebody's finger really was.
 
 ## Rhythm
 
@@ -65,6 +65,7 @@ After the string:
 | Write | Means |
 |---|---|
 | `大9三吟` `細吟` `猱` | narrow, very narrow, wide swing |
+| `大9三吟0.25~3.1` | a swing of 0.25 semitones to each side, 3.1 times a second |
 | `撞` `雙撞` `反撞` `逗` `喚` | small quick moves and back |
 | `大9六上7.9` | slide up to 七徽九分 |
 | `大9六上7.9@0.5~0.3` | after half of the note, in 0.3 seconds |
@@ -89,12 +90,16 @@ A word after a note changes that note: `大9三吟重`. A word on its own change
 
 A new section starts again at the tempo of the piece. `漸慢` runs to the end of its section.
 
+## Free rhythm
+
+With `速 60` a beat is a second, so lengths are exact times: `-*0.35 散三*1.42 大9勾三*0.6`. `qin reverse` writes scores this way.
+
 ## The top of the file
 
 | Header | Example |
 |---|---|
 | `曲名` `作者` | `曲名 秋江` |
-| `定弦` | `定弦 蕤賓`, or seven notes: `定弦 C2 D2 F2 G2 A2 C3 D3`. Default 正調. Also 慢角 慢宮 淒涼 |
+| `定弦` | `定弦 蕤賓`, or seven notes: `定弦 C2 D2 F2 G2 A2 C3 D3`. `G2-8` is a string 8 cents low. Default 正調. Also 慢角 慢宮 淒涼 |
 | `主音` | `主音 F`: check that the piece ends on it |
 | `變音` | `變音 E Bb`: notes outside the open strings that you mean |
 | `拍` `速` | `拍 4`, `速 60` |

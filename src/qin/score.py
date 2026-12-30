@@ -72,18 +72,33 @@ HARMONIC = {1: 8, 2: 6, 3: 5, 4: 4, 5: 3, 6: 5, 7: 2, 8: 5, 9: 3, 10: 4, 11: 5, 
 
 
 def semitones(hui):
-    """A place on the board (7.9 = 七徽九分) as semitones above the open string."""
+    """A place on the board as semitones above the open string. 7.9 = 七徽九分, and a player's ear corrects small errors.
+    7.94 = 七徽九分四厘 is a place somebody measured, so it is exact."""
     i = int(hui)
     share = HUI[i] + (HUI[min(i + 1, 14)] - HUI[i]) * (hui - i)
     exact = -12 * math.log2(share)
-    return float(round(exact)) if abs(exact - round(exact)) < 0.45 else exact  # a player's ear corrects small errors
+    in_tune = abs(exact - round(exact)) < 0.45 and abs(10 * hui - round(10 * hui)) < 1e-6
+    return float(round(exact)) if in_tune else exact
+
+
+def hui_at(place):
+    """The other way: semitones above the open string to 徽分厘."""
+    share = 2 ** (-place / 12)
+    i = max(k for k in range(1, 14) if HUI[k] <= max(share, HUI[1]))
+    hui = i + (share - HUI[i]) / (HUI[i + 1] - HUI[i])
+    if abs(semitones(round(hui, 1)) - place) < 0.02:
+        return round(hui, 1)
+    hui = round(hui, 2)
+    return round(hui + 0.01, 2) if abs(10 * hui - round(10 * hui)) < 1e-6 else hui  # 7.90 would read as 7.9
 
 
 def midi(name):
-    m = re.fullmatch(r"([A-G])([#b]?)(\d)", name)
+    """C2 = 36. C2-12 is 12 cents lower."""
+    m = re.fullmatch(r"([A-G])([#b]?)(\d)([+-]\d+)?", name)
     if not m:
         raise ValueError(name)
-    return 12 * (int(m[3]) + 1) + dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)[m[1]] + {"#": 1, "b": -1, "": 0}[m[2]]
+    whole = 12 * (int(m[3]) + 1) + dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)[m[1]] + {"#": 1, "b": -1, "": 0}[m[2]]
+    return whole + int(m[4]) / 100 if m[4] else whole
 
 
 def note_name(pitch):
@@ -131,7 +146,7 @@ class Tone:
     approach: str | None = None
     approach_by: float | None = None  # semitones
     approach_in: float | None = None  # seconds
-    after: tuple = ()  # Slide or a word from SHAKES or NUDGES
+    after: tuple = ()  # Slide, Shake or a word from SHAKES or NUDGES
     loud: str | None = None
 
     def __str__(self):
@@ -149,6 +164,18 @@ class Slide:
 
     def __str__(self):
         return f"{self.word}{_n(self.hui)}{_n(self.at, '@')}{_n(self.seconds, '~')}"
+
+
+@dataclass(frozen=True)
+class Shake:
+    """吟0.25~3.1: half a swing in semitones, swings per second."""
+
+    word: str  # from SHAKES
+    by: float | None = None
+    rate: float | None = None
+
+    def __str__(self):
+        return f"{self.word}{_n(self.by)}{_n(self.rate, '~')}"
 
 
 @dataclass(frozen=True)

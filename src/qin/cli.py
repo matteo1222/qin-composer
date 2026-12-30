@@ -21,7 +21,7 @@ from . import __version__
 from .check import check
 from .parser import parse
 from .performance import perform
-from .score import STRINGS, TUNINGS, ScoreError, note_name
+from .score import STRINGS, TUNINGS, ScoreError, midi, note_name
 
 STARTER = """曲名 {title}
 定弦 {tuning}
@@ -49,6 +49,8 @@ Commands:
   render   write a recording
   play     render and listen
   verify   render, then listen to the sound and compare every note with the score
+  reverse  listen to a recording of a real qin and write its score
+  compare  hold a score against a recording, note by note
 
 Options:
   -h, --help     show help; also `qin help COMMAND`
@@ -319,6 +321,132 @@ def verify(args):
     return bad
 
 
+def _minutes(text):
+    """1:05.5 or 65.5 to seconds."""
+    try:
+        *minutes, seconds = text.split(":")
+        return float(seconds) + 60 * (int(minutes[0]) if minutes else 0)
+    except (ValueError, IndexError):
+        raise argparse.ArgumentTypeError(f"{text} is not a time like 1:05 or 65") from None
+
+
+def _recording(args):
+    from . import sound
+
+    y, rate = sound.load(args.recording)
+    start, stop = args.start or 0, args.stop or len(y) / rate
+    part = y[int(start * rate) : int(stop * rate)]
+    if len(part) < 0.5 * rate:
+        raise Failure(f"{args.recording} has {len(y) / rate:.0f} s of sound, nothing between {start:g} s and {stop:g} s.")
+    return part, rate
+
+
+def reverse(args):
+    from . import sound, transcribe
+    from .strings import STRINGS as KINDS
+
+    if args.output != "-" and Path(args.output).exists() and not args.force:
+        raise Failure(f"{args.output} already exists. To replace it, add --force.")
+    y, rate = _recording(args)
+    notes = transcribe.listen(y, rate)
+    if not notes:
+        raise Failure(f"Heard no plucked string in {args.recording}.")
+    if args.tuning:
+        try:
+            strings = tuple(midi(n) for n in TUNINGS.get(args.tuning, args.tuning).split())
+        except ValueError:
+            strings = ()
+        if len(strings) != 7:
+            raise Failure(f"--tuning is a name ({', '.join(TUNINGS)}) or seven notes: C2 D2 F2 G2 A2 C3 D3")
+    else:
+        strings = transcribe.tuning_of(notes)
+    if args.quick:
+        notes = transcribe.hands_for(notes, strings)
+    else:
+        from .rehearse import rehearse
+
+        def play(text):
+            return sound.record(
+                perform(parse(text), text), args.sustain, args.room, args.jobs, None, KINDS[args.strings], space=args.space
+            ), sound.RATE
+
+        progress = Progress(args.quiet, "Trying other strings")
+        notes = rehearse(y, rate, notes, strings, play, progress)
+        progress.finish()
+    text = transcribe.write(notes, strings, len(y) / rate, args.title or Path(args.recording).stem)
+    for _ in range(args.rounds):
+        text = _refit(args, text, y, rate)[0]
+    if args.output == "-":
+        sys.stdout.write(text)
+    else:
+        Path(args.output).write_text(text, encoding="utf-8")
+    if args.json:
+        rows = [dict(time=round(n.time, 3), note=note_name(n.pitch), pitch=round(n.pitch, 2), kind=n.kind, string=n.string + 1,
+                     place=round(n.place, 2), decibels=round(n.decibels, 1), sure=n.sure) for n in notes]  # fmt: skip
+        Path(args.json).write_text(json.dumps(dict(open_strings=strings, notes=rows), ensure_ascii=False, indent=1), "utf-8")
+    if not args.quiet:
+        unsure = [n for n in notes if n.sure < 0.6]
+        say(f"Heard {len(notes)} notes on {transcribe.tuning_name(strings)}, {len(unsure)} of them unsure.")
+        for n in unsure[:12]:
+            say(f"  {n.time:7.2f} s  {note_name(n.pitch):4} {n.kind:9} string {STRINGS[n.string]}  sure {n.sure:.0%}")
+        if args.output != "-":
+            say(f"Wrote {args.output}. Next: qin compare {args.recording} {args.output}")
+
+
+def _refit(args, text, y, rate):
+    from . import compare as compare_
+    from . import sound
+    from .hands import LEAD
+    from .strings import STRINGS as KINDS
+
+    performance = perform(parse(text), text)
+    ours = sound.record(performance, args.sustain, args.room, args.jobs, None, KINDS[args.strings], space=args.space)
+    found = compare_.compare(y, rate, ours, sound.RATE, performance, LEAD)
+    return compare_.refit(text, performance, found), found
+
+
+def compare(args):
+    from .compare import LIMITS, UNITS
+
+    if args.recording.endswith(".qin"):  # given the other way round
+        args.recording, args.file = args.file, args.recording
+    text = _read(args.file)
+    _load(args.file)  # prints mistakes
+    y, rate = _recording(args)
+    better, found = _refit(args, text, y, rate)
+    if args.fix:
+        Path(args.fix).write_text(better, encoding="utf-8")
+    if args.json:
+        plain = {k: getattr(found, k) for k in ("missing", "silent", "tone", "body", "spread", "offset")}
+        pairs = [dict(line=p.line, time=p.time, note=p.name, gaps=p.gaps, wrong=list(p.wrong)) for p in found.pairs]
+        print(json.dumps(dict(alike=round(found.alike, 3), shares=found.shares(), notes=pairs, **plain), ensure_ascii=False))
+        return
+    total = len(found.pairs) + len(found.missing) + len(found.silent)
+    print(f"{found.alike:.0%} of {total} plucks agree in everything. The partials differ by {found.spread:.1f} dB on average.\n")
+    for k, share in found.shares().items():
+        gaps = [abs(p.gaps[k]) for p in found.pairs if k in p.gaps]
+        middle = f"half are within {sorted(gaps)[len(gaps) // 2]:g} {UNITS[k]}, the limit is {LIMITS[k]:g}" if gaps else ""
+        print(f"  {k:9} {share:4.0%}  {middle}".rstrip())
+    print("\nThe largest gaps, ours minus the recording:")
+    worst = sorted(found.pairs, key=lambda p: -sum(abs(v) / LIMITS[k] for k, v in p.wrong.items()))
+    for p in worst[: args.number]:
+        if p.wrong:
+            print(
+                f"  line {p.line:<4} {p.time:7.2f} s  {p.name:4} "
+                + ", ".join(f"{k} {v:+g} {UNITS[k]}" for k, v in p.wrong.items())
+            )
+    for time_, name, sure in found.missing[: args.number]:
+        print(f"  not in the score: {name} at {time_:.2f} s (sure {sure:.0%})")
+    for line, time_, name in found.silent[: args.number]:
+        print(f"  line {line:<4} {time_:7.2f} s  {name:4} is not heard in the recording")
+    print("\nThe same for every note, so the instrument, microphones or room:")
+    print("  " + "  ".join(f"{hz} Hz {db:+.0f}" for hz, db in found.tone[2:20:2]) + "  dB")
+    if found.body:
+        print(f"  The partials of a pitch are off by {found.body:.1f} dB on every pluck of it. Two rooms alone make about 6 dB.")
+    if args.fix and not args.quiet:
+        say(f"Wrote {args.fix} with every loudness moved to where the recording has it.")
+
+
 # ---- arguments ------------------------------------------------------------------------------------------------------
 
 
@@ -354,6 +482,10 @@ def _arguments():
         if many:
             c.add_argument("files", nargs="+", metavar="FILE", help="a .qin score, or - for standard input")
         elif name != "new":
+            if name in ("reverse", "compare"):
+                c.add_argument("recording", metavar="RECORDING", help="any sound file; all but .wav needs ffmpeg")
+            if name == "reverse":
+                return c
             c.add_argument("file", metavar="FILE", help="a .qin score, or - for standard input")
         return c
 
@@ -412,6 +544,35 @@ def _arguments():
     about += "The exit code is 1 if a note is out of tune or cannot be heard."
     c = command("verify", verify, about, ["qin verify song.qin", "qin verify examples/*.qin"], many=True)
     c.add_argument("--json", action="store_true", help="print what was heard as JSON, one line for each score")
+    sounds(c)
+
+    def hears(c):
+        c.add_argument("--from", dest="start", type=_minutes, metavar="M:SS", help="start here in the recording")
+        c.add_argument("--to", dest="stop", type=_minutes, metavar="M:SS", help="stop here")
+
+    about = "Listen to a recording of a qin and write down what was played.\n"
+    about += "When, how high and how loud is measured; which string and finger is a guess, and the unsure ones are listed."
+    c = command(
+        "reverse", reverse, about, ["qin reverse take.mp3 -o take.qin", "qin reverse take.mp3 -o part.qin --from 0:30 --to 1:00"]
+    )
+    c.add_argument("-o", "--output", default="-", metavar="FILE", help="the score to write (default: print it)")
+    c.add_argument("--title", help="曲名 (default: the recording's name)")
+    c.add_argument("--tuning", metavar="NOTES", help="定弦, a name or seven notes (default: found by ear)")
+    c.add_argument(
+        "--quick", action="store_true", help="do not try each note on other strings (4 times faster, more wrong strings)"
+    )
+    c.add_argument("--rounds", type=int, default=2, metavar="N", help="times to render, compare and correct loudness (default 2)")
+    c.add_argument("--json", metavar="FILE", help="also write what was measured for every note")
+    c.add_argument("-f", "--force", action="store_true", help="replace the file if it exists")
+    hears(c)
+    sounds(c)
+
+    about = "Render a score and hold it against a recording, note by note, with the same ruler for both."
+    c = command("compare", compare, about, ["qin compare take.mp3 take.qin", "qin compare take.mp3 take.qin --fix better.qin"])
+    c.add_argument("--fix", metavar="FILE", help="write the score again with every loudness corrected")
+    c.add_argument("-n", "--number", type=int, default=15, metavar="N", help="how many gaps to list (default 15)")
+    c.add_argument("--json", action="store_true", help="print everything as JSON")
+    hears(c)
     sounds(c)
     return main, list(commands.choices)
 

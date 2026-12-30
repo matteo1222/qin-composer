@@ -77,7 +77,7 @@ def test_wrong_use_is_explained(args, code, words):
     assert done.returncode == code and words in done.stderr
 
 
-@pytest.mark.parametrize("command", ["new", "check", "fmt", "show", "render", "play", "verify"])
+@pytest.mark.parametrize("command", ["new", "check", "fmt", "show", "render", "play", "verify", "reverse", "compare"])
 def test_every_command_has_examples(command):
     for args in ((command, "--help"), ("help", command)):
         assert "Examples:\n  qin " + command in qin(*args).stdout

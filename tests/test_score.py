@@ -57,6 +57,19 @@ def test_a_slide_changes_the_pitch():
     assert n.moves == [[1.0, 9.0, 0.3]]
 
 
+def test_what_somebody_measured_is_taken_exactly():
+    a, b, c = read("定弦 C2-12 D2 F2 G2 A2 C3 D3\n速 60\n散一 大7.9勾三 大7.94勾三吟0.25~3.1*2").notes
+    assert abs(a.pitch - 35.88) < 1e-9
+    assert b.place == 9 and 9 < c.place < 9.05
+    assert c.shake == (0.25, 3.1)
+    assert read("速 60\n大9勾三吟").notes[0].shake != c.shake
+
+
+def test_measured_words_keep_their_canonical_text():
+    text = "定弦 C2-12 D2 F2 G2 A2 C3 D3\n速 60\n\n段 一\n綽1.2~0.18大7.94勾三吟0.25~3.1力63*0.71\n"
+    assert str(parse(text)) == text
+
+
 def test_compound_strokes():
     assert [n.stroke for n in read("大9輪六").notes] == ["摘", "剔", "挑"]
 

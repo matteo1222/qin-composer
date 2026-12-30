@@ -94,15 +94,29 @@ class String:
     loss: np.ndarray  # 1/s
 
 
+def _bending(index, strings):
+    d, core = strings.diameter[index], strings.core[index]
+    skin = (d**4 - core**4) * strings.stiffness[1] * strings.skin_bends[index]
+    return (skin + core**4 * strings.stiffness[0] * strings.core_bends) * np.pi / 64
+
+
+def _mass(index, strings):
+    d, core = strings.diameter[index], strings.core[index]
+    return np.pi / 4 * (core**2 * strings.density[0] + (d**2 - core**2) * strings.density[1])
+
+
+def stiffness(index: int, hz: float, strings: StringSet = STEEL) -> float:
+    """B: partial k of the open string is sharp by the factor sqrt(1 + B k²)."""
+    return _bending(index, strings) * (np.pi / LENGTH) ** 2 / (_mass(index, strings) * (2 * LENGTH * hz) ** 2)
+
+
 def string(index: int, hz: float, sustain: float = 1.0, strings: StringSet = STEEL) -> String:
     """String `index` (0 = 一弦) tuned to `hz`. `sustain` 2 halves the loss inside the string."""
     d, core = strings.diameter[index], strings.core[index]
     inner, outer = core**2 * np.pi / 4, (d**2 - core**2) * np.pi / 4
-    mass = inner * strings.density[0] + outer * strings.density[1]
+    mass = _mass(index, strings)
     tension = mass * (2 * LENGTH * hz) ** 2
-    bending = (d**4 - core**4) * strings.stiffness[1] * strings.skin_bends[index]
-    bending += core**4 * strings.stiffness[0] * strings.core_bends
-    bending *= np.pi / 64
+    bending = _bending(index, strings)
     k = np.arange(1, 400) * np.pi / LENGTH
     w = np.sqrt(tension / mass * k**2 * (1 + bending * k**2 / tension))
     kept = np.flatnonzero(w < 2 * np.pi * FASTEST)[:MOST]
