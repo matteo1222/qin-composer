@@ -5,14 +5,14 @@ import pytest
 
 from qin import hands
 from qin.engine import HOLD, RATE, EngineError
-from qin.instrument import LIFT, instrument, wood
+from qin.instrument import instrument, wood
 from qin.performance import read
 from qin.score import TUNINGS, midi
 from qin.sound import simulate
-from qin.strings import DIAMETER, LENGTH, OPEN_HZ, string
+from qin.strings import LENGTH, OPEN_HZ, SILK, STEEL, string
 
 SECONDS = 1.6
-STRUNG = tuple(hz * 2 ** (cents / 1200) for hz, cents in zip(OPEN_HZ, LIFT))  # as the slow simulation was strung
+STRUNG = tuple(hz * 2 ** (cents / 1200) for hz, cents in zip(OPEN_HZ, STEEL.lift))  # as the slow simulation was strung
 
 
 def play(index, stop=None, press=7.0, force=4.0, brush=False):
@@ -164,4 +164,11 @@ def test_same_sound_as_the_slow_simulation(case, index, stop, correlation):
 
 def test_strings_have_real_dimensions():
     tension = [string(i, hz).tension for i, hz in enumerate(OPEN_HZ)]
-    assert all(50 < t < 180 for t in tension) and (np.diff(DIAMETER) < 0).all()
+    assert all(50 < t < 180 for t in tension) and (np.diff(STEEL.diameter) < 0).all()
+
+
+@pytest.mark.parametrize("item,hz", [("散三", 87.31), ("大9五", 110.0 * 1.5), ("泛7六", 261.63)])
+def test_silk_strings_sound_in_tune(item, hz):
+    y = simulate(read(f"速30\n{item}*2 -"), strings=SILK)[:, 0]
+    peak = loudest_near(y, hz, 0.7)[0]
+    assert abs(cents(peak, hz)) < 12

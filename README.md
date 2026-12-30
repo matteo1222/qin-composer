@@ -57,7 +57,7 @@ qin render song.qin -o song.mp3  # write a recording
 qin verify song.qin              # listen to the recording, compare it with the score
 ```
 
-`qin help render` lists the options, such as `--sustain` for longer ringing and `--room` for the space around the qin. `check`, `show` and `verify` have `--json`, and `-` reads a score from standard input. [docs/timeline.md](docs/timeline.md) describes the JSON for games and animation.
+`qin help render` lists the options, such as `--sustain` for longer ringing, `--strings silk` for 絲弦 and `--room` for the space around the qin. `check`, `show` and `verify` have `--json`, and `-` reads a score from standard input. [docs/timeline.md](docs/timeline.md) describes the JSON for games and animation.
 
 ## How it knows it is right
 

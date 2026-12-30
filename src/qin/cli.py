@@ -241,9 +241,10 @@ def show(args):
 
 def _record(args, performance, title):
     from . import sound
+    from .strings import STRINGS
 
     progress = Progress(args.quiet, title)
-    y = sound.record(performance, args.sustain, args.room, args.jobs, progress)
+    y = sound.record(performance, args.sustain, args.room, args.jobs, progress, STRINGS[args.strings])
     return y, progress.finish()
 
 
@@ -360,6 +361,7 @@ def _arguments():
         c.add_argument(
             "--sustain", type=_between(0.5, 3), default=1.0, metavar="X", help="how long strings ring, 0.5 to 3 (default 1)"
         )
+        c.add_argument("--strings", choices=["steel", "silk"], default="steel", help="鋼絲尼龍弦 or 絲弦 (default steel)")
         c.add_argument("--room", type=_between(0, 2), default=0.8, metavar="X", help="how much room, 0 is none (default 0.8)")
         c.add_argument("-j", "--jobs", type=int, metavar="N", help="threads (default: all cores)")
 

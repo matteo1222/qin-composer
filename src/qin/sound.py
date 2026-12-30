@@ -13,7 +13,8 @@ from scipy.signal import butter, fftconvolve, sosfilt
 
 from . import hands as hands_
 from .engine import HOLD, RATE
-from .instrument import instrument, wood
+from .instrument import DATA, instrument, wood
+from .strings import STEEL
 
 RUN_UP = 3.0  # seconds a slice plays before it is heard, so that strings already ringing are ringing
 SLICE = 20.0  # shortest slice worth a thread
@@ -22,10 +23,10 @@ PEAK = 0.85
 LAND = 200  # rows of hand motion, 70 ms
 
 
-def simulate(performance, sustain=1.0, jobs=None, progress=None):
+def simulate(performance, sustain=1.0, jobs=None, progress=None, strings=STEEL, qin=DATA):
     """Pressure at the two microphones, before the room: samples x 2, starting hands.LEAD seconds before the first note."""
-    hands = hands_.play(performance, sustain)
-    engine = instrument(tuple(440 * 2 ** ((m - 69) / 12) for m in performance.open_strings), sustain)
+    hands = hands_.play(performance, sustain, strings=strings)
+    engine = instrument(tuple(440 * 2 ** ((m - 69) / 12) for m in performance.open_strings), sustain, strings, qin)
     total, join = int(hands.seconds * RATE), int(JOIN * RATE)
     count = max(1, min(jobs or os.cpu_count() or 1, int(hands.seconds / SLICE)))
     edges = [total * i // count // HOLD * HOLD for i in range(count)] + [total]
@@ -39,7 +40,7 @@ def simulate(performance, sustain=1.0, jobs=None, progress=None):
         plucks = [hands_.Pluck(p.string, p.start - first, p.nail, p.path) for p in hands.plucks if first <= p.start < last]
         motion = hands.motion[:, :, row : row + (last - first) // HOLD + 3].copy()
         motion[1, :, :LAND] *= np.linspace(0, 1, LAND)  # fingers that already press at the cut come down first
-        heard = wood().radiate(engine.run(motion, plucks, last - first))[edges[i] - first :]
+        heard = wood(qin).radiate(engine.run(motion, plucks, last - first))[edges[i] - first :]
         ramp = np.linspace(0, 1, join, dtype=np.float32)[:, None]
         if i:
             heard[:join] *= ramp
@@ -105,9 +106,9 @@ def level(y):
     return np.clip(y * gain[:, None], -0.99, 0.99).astype(np.float32)
 
 
-def record(performance, sustain=1.0, room=0.8, jobs=None, progress=None):
+def record(performance, sustain=1.0, room=0.8, jobs=None, progress=None, strings=STEEL, qin=DATA):
     """The finished piece: samples x 2 at 44.1 kHz."""
-    dry = simulate(performance, sustain, jobs, progress)
+    dry = simulate(performance, sustain, jobs, progress, strings, qin)
     dry = sosfilt(butter(2, 20, "high", fs=RATE, output="sos"), dry, axis=0)  # a finger that leans on the board is no sound
     y = level(in_room(dry, room))
     fade = min(len(y), int(2.5 * RATE))

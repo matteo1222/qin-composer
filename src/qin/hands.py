@@ -6,25 +6,13 @@ import numpy as np
 
 from .engine import RATE, ROW
 from .score import LIFTS, OUTWARD
-from .strings import DIAMETER, LENGTH
+from .strings import LENGTH, SHARP_PLACES, STEEL
 from .strings import string as string_of
 
 STRIKE = 0.008  # seconds from the first touch of 罨 to full pressure
 LEAD = 0.5  # seconds before the first note, so that the first finger can arrive
 RUB, RUB_SPEED = 1.5e-6, 0.35  # metres the winding lifts a finger that slides this fast (m/s) or faster; slow ones are silent
 FIRM, RESTING = 7.0, 0.3  # newtons: a finger that stops the string, a finger that only quiets it
-
-# A stiff string stopped short sounds sharp, so a player's ear moves the finger back: cents, by string and semitones.
-SHARP_PLACES = [0, 2, 5, 9, 14, 21, 31]
-SHARP = [
-    [10, 10, 11, 18, 34, 63, 132],
-    [8, 8, 10, 15, 27, 50, 105],
-    [5, 6, 8, 12, 20, 36, 75],
-    [4, 5, 6, 10, 15, 27, 56],
-    [3, 4, 5, 8, 12, 20, 42],
-    [2, 4, 4, 6, 9, 15, 30],
-    [2, 3, 4, 6, 8, 13, 26],
-]
 
 
 @dataclass(frozen=True)
@@ -44,6 +32,7 @@ class Touch:
 
 NAIL = Touch(0.00025, 1.4e5, 1.2, 0.27, 0.005, 1500, 4.5, 1.1e-5, 0.0004)
 NAIL_AND_FLESH = Touch(0.00045, 7e4, 2.0, 0.33, 0.008, 1400, 6.0, 1.3e-5, 0.0005)
+NAIL_EDGE = Touch(0.00015, 2.4e5, 0.8, 0.27, 0.005, 1500, 4.5, 2.0e-5, 0.00025)  # 泛音 want a clear, bright attack
 
 
 @dataclass(frozen=True)
@@ -61,15 +50,15 @@ class Hands:
     seconds: float
 
 
-def intonation(string, semitones):
+def intonation(string, semitones, strings=STEEL):
     """How far (in semitones) a finger must move back to sound in tune."""
-    return np.interp(np.asarray(semitones, float), SHARP_PLACES, SHARP[string]) / 100
+    return np.interp(np.asarray(semitones, float), SHARP_PLACES, strings.sharp[string]) / 100
 
 
-def place_of(string, semitones):
+def place_of(string, semitones, strings=STEEL):
     """Metres from the bridge."""
     p = np.asarray(semitones, float)
-    return LENGTH * 2.0 ** (-(p - intonation(string, p)) / 12)
+    return LENGTH * 2.0 ** (-(p - intonation(string, p, strings)) / 12)
 
 
 def ease(x):
@@ -82,7 +71,9 @@ def arrive(x):
     return 1 - (1 - np.clip(x, 0, 1)) ** 2.2
 
 
-def pluck(string, tension, time, x, force, touch=NAIL_AND_FLESH, outward=False, speed=0.7, lean=(0.12, 1.05), depth=1.0):
+def pluck(
+    string, tension, time, x, force, touch=NAIL_AND_FLESH, outward=False, speed=0.7, lean=(0.12, 1.05), depth=1.0, strings=STEEL
+):
     """The nail lands beside the string, drags it until the force is reached, leans and lets go at `time`."""
     side = 1 if outward else -1
     pull = force / (tension * (1 / x + 1 / (LENGTH - x)))
@@ -90,7 +81,7 @@ def pluck(string, tension, time, x, force, touch=NAIL_AND_FLESH, outward=False, 
     lasts = 0.012 + reach / speed
     t = np.arange(int((lasts + 0.05) / ROW) + 3) * ROW
     u = np.clip(t / lasts, 0, 1)
-    start = -side * (touch.tip + DIAMETER[string] / 2 + 0.0008)
+    start = -side * (touch.tip + strings.diameter[string] / 2 + 0.0008)
     across = start + side * (reach + 0.0035) * u**1.25 + side * np.clip(t - lasts, 0, 0.03) * speed * 1.2
     height = -0.0014 * depth - 0.0005 * force / 3 + 0.10 * np.clip(t - lasts - 0.004, 0, 1)
     leaning = lean[0] + (lean[1] - lean[0]) * np.clip((t / lasts - 0.35) / 0.65, 0, 1) ** 1.5
@@ -155,18 +146,18 @@ def _path(note, seconds):
     return p
 
 
-def play(performance, sustain=1.0, tail=3.0, seed=4):
+def play(performance, sustain=1.0, tail=3.0, seed=4, strings=STEEL):
     """Performance to Hands. Times shift by LEAD."""
     rng = np.random.default_rng(seed)
     seconds = LEAD + performance.seconds + tail
     rows = int(seconds / ROW) + 4
     notes = performance.notes
-    stops = [(n.time, float(place_of(n.string, n.place)), n.string) for n in notes if n.kind in ("stopped", "carried")]
+    stops = [(n.time, float(place_of(n.string, n.place, strings)), n.string) for n in notes if n.kind in ("stopped", "carried")]
     motion, plucks = np.zeros((5, 7, rows)), []
 
     for s in range(7):
         hz = 440 * 2 ** ((performance.open_strings[s] - 69) / 12)
-        tension = string_of(s, hz).tension
+        tension = string_of(s, hz, sustain, strings).tension
         left = _Left(s, rows, sustain)
         mine = [n for n in notes if n.string == s]
         held = None  # place in metres while a finger stops this string
@@ -180,10 +171,12 @@ def play(performance, sustain=1.0, tail=3.0, seed=4):
                 far = [
                     T + LEAD
                     for T, x, other in stops
-                    if other != s and n.time + 0.03 < T < until - LEAD - 0.02 and abs(x - float(place_of(s, n.end_place))) > 0.10
+                    if other != s
+                    and n.time + 0.03 < T < until - LEAD - 0.02
+                    and abs(x - float(place_of(s, n.end_place, strings))) > 0.10
                 ]
                 off = max(min(far) - 0.05, t + 0.12) if far else until
-                places = place_of(s, _path(n, off - t))
+                places = place_of(s, _path(n, off - t), strings)
                 if n.kind == "stopped" and held is not None and n.stroke:
                     travel = min(0.10, 0.5 * max(0.0, t - free_at))
                     a, b = left.row(t - travel), left.row(t)
@@ -217,12 +210,14 @@ def play(performance, sustain=1.0, tail=3.0, seed=4):
                 left.rest(max(t - 0.055, before + 0.05), t - 0.016, 0.10, press=0.25, damping=5.0)
             if n.kind == "harmonic":
                 left.press[left.row(t - 0.04) :] = 0
-                # A touch, not a press: too heavy or too short and the open string sounds through the harmonic.
-                a, b = left.row(t - 0.11), left.row(t + 0.12)
+                # A touch, not a press, for twelve swings of the open string: shorter and the open string sounds through,
+                # longer and the finger eats the high partials that make a harmonic clear.
+                off = t + 12 / hz
+                a, b = left.row(t - 0.11), left.row(off)
                 ramp = np.minimum(1, np.minimum(np.arange(b - a) * ROW / 0.03, np.arange(b - a)[::-1] * ROW / 0.02))
-                left.rest(t - 0.11, t + 0.12, LENGTH * 2 ** (-n.place / 12), press=0.05 * ramp, damping=0.15, stiffness=200.0)
+                left.rest(t - 0.11, off, LENGTH * 2 ** (-n.place / 12), press=0.1 * ramp, damping=0.15, stiffness=200.0)
             if n.stroke:
-                plucks.append(_right(n, t, mine[i - 1] if i else None, tension, rng))
+                plucks.append(_right(n, t, mine[i - 1] if i else None, tension, rng, strings))
         for hush in performance.hushes:
             t = hush + LEAD
             nxt = min((n.time + LEAD for n in mine if n.time > hush + 0.01), default=seconds)
@@ -235,18 +230,19 @@ def play(performance, sustain=1.0, tail=3.0, seed=4):
     return Hands(motion, plucks, seconds)
 
 
-def _right(n, t, previous, tension, rng):
+def _right(n, t, previous, tension, rng, strings):
     by_left = n.stroke in LIFTS or n.stroke == "掐起"
     outward = n.stroke in OUTWARD or (n.chord and n.string >= 4)
     level = n.loudness * (0.75 if by_left else 1.0)
     force = (0.9 + 3.6 * level**1.3) * (1.12 if n.string < 3 else 1.0) * (0.8 if by_left else 1.0)
     if n.stroke == "掐起":
-        x = float(place_of(n.string, n.place)) - 0.03
+        x = float(place_of(n.string, n.place, strings)) - 0.03
     elif n.stroke in LIFTS and previous:
-        x = float(place_of(n.string, previous.end_place)) - 0.02
+        x = float(place_of(n.string, previous.end_place, strings)) - 0.02
     else:
         x = float(np.clip(rng.normal(0.058 if n.stroke == "挑" else 0.062, 0.007), 0.045, 0.085))
     soft = by_left or n.stroke in ("勾", "抹", "打")
     lean = (0.12 + rng.normal() * 0.03, 1.05 + rng.normal() * 0.05)
     when = t + (0 if n.chord else rng.normal() * 0.002)
-    return pluck(n.string, tension, when, x, force, NAIL_AND_FLESH if soft else NAIL, outward, 0.45 + 0.6 * level, lean)
+    touch = NAIL_EDGE if n.kind == "harmonic" else NAIL_AND_FLESH if soft else NAIL
+    return pluck(n.string, tension, when, x, force, touch, outward, 0.45 + 0.6 * level, lean, strings=strings)

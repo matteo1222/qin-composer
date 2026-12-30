@@ -10,7 +10,7 @@ import numpy as np
 import scipy.fft
 
 from .engine import RIM_SHAPES, Engine
-from .strings import LENGTH, OPEN_HZ, string
+from .strings import LENGTH, OPEN_HZ, STEEL, string
 
 DATA = Path(__file__).with_name("data") / "instrument.npz"
 SETTLE = 2000  # samples by which the response is delayed so that nothing falls before time zero
@@ -84,15 +84,13 @@ class Wood:
         return out[SETTLE : len(forces)]
 
 
-LIFT = (7.2, 4.2, 2.1, 1.4, 1.1, 0.3, 0.3)  # cents the wood raises each string, so a player tunes it that much lower
-
-
-@lru_cache(maxsize=1)
-def wood():
-    return Wood()
+@lru_cache(maxsize=2)
+def wood(path=DATA):
+    return Wood(path)
 
 
 @lru_cache(maxsize=4)
-def instrument(open_hz=OPEN_HZ, sustain=1.0):
+def instrument(open_hz=OPEN_HZ, sustain=1.0, strings=STEEL, path=DATA):
     """The qin strung and tuned: an Engine."""
-    return Engine(wood(), [string(i, hz / 2 ** (LIFT[i] / 1200), sustain) for i, hz in enumerate(open_hz)])
+    tuned = [hz / 2 ** (cents / 1200) for hz, cents in zip(open_hz, strings.lift)]
+    return Engine(wood(path), [string(i, hz, sustain, strings) for i, hz in enumerate(tuned)])

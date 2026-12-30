@@ -345,7 +345,7 @@ typedef struct { float pad[2], soft[2], board; } Grip;
 static Grip grip(String *s, WoodAt *wood, float gap, float press, float stiffness, float damping, float bump,
                  const float y[2], const float y_old[2], const float soft_move[2], float dt) {
     Grip g = {{0}, {0}, 0};
-    float soft_damping = .2f * damping;
+    float soft_damping = .2f * damping * fminf(1, press / .25f); /* a light touch is only the very tip */
     float absorb = (soft_damping / dt) / (1 + soft_damping * s->soft_give / dt);
     float up = y[0] - absorb * s->cross_give * soft_move[0], across = y[1] - absorb * s->cross_give * soft_move[1];
     float give = s->pad_give - absorb * s->cross_give * s->cross_give;
