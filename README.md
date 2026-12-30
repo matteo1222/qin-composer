@@ -70,7 +70,33 @@ qin compare take.mp3 take.qin    # what is still different, note by note
 
 `qin reverse` listens to a real qin and writes what was played: when, which pitch, slides, 吟猱, how loud. `qin compare` renders that score, measures both sounds with the same ruler and names the largest gaps, so they can be fixed one by one. The ear is a small network that learned only from random playing on the simulated qin, so no recording is in it.
 
-For a coding agent there is a skill, [skills/reverse-qin](skills/reverse-qin/SKILL.md): it keeps what was measured apart from what was guessed, and works until two rounds bring nothing. Copy the folder to where your agent looks for skills, such as `.claude/skills/`.
+An agent can do this for you: see [Skills](#skills).
+
+## Skills
+
+A skill is a folder of instructions and scripts that a coding agent, such as Claude Code, reads when a task calls for it. This repository has one:
+
+| Skill | What it does |
+|---|---|
+| [reverse-qin](skills/reverse-qin/SKILL.md) | Turns a recording of a real guqin into a `.qin` score, checks the doubtful notes, and says what is measured, what is inferred and what is still unknown |
+
+After [installing `qin`](#getting-started), link the skill to where your agent looks for skills. For Claude Code, from this folder:
+
+```bash
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/reverse-qin" ~/.claude/skills/reverse-qin
+pip install librosa matplotlib soundfile mir_eval onnxruntime pretty_midi resampy
+pip install --no-deps basic-pitch
+```
+
+The two `pip` lines are for its pictures and for the second opinion of [Basic Pitch](https://github.com/spotify/basic-pitch) and pYIN. Then ask in your own words:
+
+```
+Reverse the first 40 seconds of take.mp3 into a .qin score.
+Why does my rendering of take.qin sound different from take.mp3?
+```
+
+The agent needs no ears. It works from numbers and from spectrograms with the score drawn on top. On two test pieces that it had never seen, an agent with the skill and its commands chose the right string for 86% of the notes, and one with only general audio tools for 71%. [docs/verification.md](docs/verification.md#does-the-skill-help-an-agent) has the whole test, and where the skill did not help.
 
 ## Where this is going
 
