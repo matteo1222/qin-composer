@@ -1,54 +1,81 @@
-# qin-composer 古琴作曲模型
+<p align="center">
+  <img src="docs/logo.svg" alt="qin-composer" width="420">
+</p>
+<p align="center">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
+</p>
 
-An open, Suno-like composition model for the guqin (古琴) that writes **減字譜 (jianzipu) tablature** and renders it to audio.
+# Qin
 
-Status: research prototype. A small composing model is trained and writes playable pieces with fingering (`examples/stage2`); what it still lacks is a listener's judgement and a real instrument's timbre. How it works and how it was measured: [docs/MODEL.md](docs/MODEL.md).
+Qin is a small tool for writing guqin (古琴) music as text and hearing it on a simulated instrument.
 
-## Why symbolic first
+A score reads the way [減字譜](docs/score.md) is spoken: `綽大9勾三吟` is one note. The sound is not sampled. It is [computed](docs/physics.md) from the wood, the strings and the two hands. When a score or a recording is wrong, `qin` says where, so a person or an AI can fix it and try again.
 
-The same pitch can be played on several strings, at several 徽 positions, stopped or as a harmonic, so fingering cannot be reliably recovered from audio. An end-to-end audio model (Suno, ACE-Step, YuE) therefore cannot give you trustworthy jianzipu. Instead:
+## Getting started
 
-1. A language model writes a `.qin` text score ([format](docs/FORMAT.md)). It carries everything a jianzipu glyph carries, plus rhythm.
-2. A parser and a music checker reject unplayable or out-of-mode scores.
-3. A physical-model synth (partials, body, sympathetic strings, room) renders audio. Later, an ACE-Step 1.5 LoRA may refine timbre.
-
-## Stages
-
-| Stage | What | State |
-|---|---|---|
-| 0 | Zero-shot: an LLM writes `.qin` directly | done (`examples/zero-shot`) |
-| 1 | Constrained generation: write → parse → check → rewrite | done (`examples/stage1`) |
-| 2 | A composing model trained on real pieces, plus a critic that keeps the best drafts | first version done (`examples/stage2`) |
-| 2b | Learn the listener's taste from A/B picks (`tools/learn_taste.py`) | needs picks |
-| 3 | Optional audio model (ACE-Step 1.5) that re-voices the synth (`tools/timbre.py`) | tried and set aside: the listener preferred the plain synth |
-
-## Data plan
-
-- **Fingering**: public-domain historical scores (e.g. 神奇秘譜 1425, 梅庵琴譜 1931) read with [JZ-Glyph](https://aclanthology.org/2026.acl-long.1356.pdf), then checked by hand.
-- **Rhythm**: the [CSMT Guqin Dataset](https://github.com/lukewys/Guqin-Dataset) (71 pieces, MusicXML from 簡譜). It has no fingering, so `qin/fingering.py` works one out. The dataset states no license and most of its pieces are modern realisations (打譜), so neither the converted scores nor the trained weights are in this repo; `tools/csmt2qin.py` rebuilds them from a clone.
-- No copyrighted recordings are redistributed. Rights of each source are checked before it enters the corpus.
-
-## Use
+Install from source (it needs Python 3.11 and a C compiler, which `xcode-select --install` or `apt install gcc` gives you):
 
 ```bash
-pip install numpy scipy
-python qin/qinpu.py examples/stage1/zuiyue.qin        # parse; lists every note
-python qin/qincheck.py examples/stage1/zuiyue.qin     # music checks (mode, one left hand, ending)
-python qin/tojzp.py examples/stage1/zuiyue.qin        # 文字譜 (the words each 減字 glyph abbreviates)
-cd qin && QIN=../examples/stage1/zuiyue.qin python sound.py ../zuiyue.wav   # render audio
-python qin/physics.py examples/stage1/zuiyue.qin zuiyue.wav            # same score on the simulated instrument (needs numba)
+git clone https://github.com/matteo1222/qin-composer
+cd qin-composer
+pip install -e .
 ```
 
-Train and compose (CPU is enough, about 10 minutes):
+Write a first score and play it:
 
 ```bash
-pip install torch
-git clone https://github.com/lukewys/Guqin-Dataset ../Guqin-Dataset
-python tools/csmt2qin.py ../Guqin-Dataset corpus && python tools/retune.py corpus/pieces.json corpus/retuned.json
-python tools/train.py corpus/retuned.json model.pt --d 128 --layers 4 --ctx 384 --steps 1800      # add --all for the final model
-python tools/compose.py model.pt drafts --plan first_h,mid_n,mid_n@2,last_n --bars 7,10 --drafts 100 --pieces corpus/pieces.json
+qin new song.qin
+qin play song.qin
 ```
+
+Then open `song.qin` in an editor. This is a whole piece:
+
+```
+曲名 小曲
+主音 F
+速 60
+
+段 一
+散一 散三 綽大9勾三吟 - | 大7.9六 大9六 名10六猱*2
+漸慢 泛7六 泛9七 散三+大10六*2
+```
+
+[docs/score.md](docs/score.md) explains the notation in five minutes. `examples/` has pieces, and `examples/techniques.qin` has one short section for each technique:
+
+```bash
+qin play examples/techniques.qin --section 吟
+```
+
+## Commands
+
+```bash
+qin check song.qin               # mistakes, with line, column and a hint
+qin fmt song.qin                 # one canonical way to write everything
+qin show song.qin                # every note: when, how, which pitch
+qin render song.qin -o song.mp3  # write a recording
+qin verify song.qin              # listen to the recording, compare it with the score
+```
+
+`qin help render` lists the options, such as `--sustain` for longer ringing and `--room` for the space around the qin. `check`, `show` and `verify` have `--json`, and `-` reads a score from standard input. [docs/timeline.md](docs/timeline.md) describes the JSON for games and animation.
+
+## How it knows it is right
+
+`qin verify` hears only the finished recording. It measures the pitch of every note that stands still long enough, notices notes that nobody plucked, and exits with 1 if anything is wrong. The tests also move every note of the examples by a semitone and expect the ear to object to at least 95% of them. [docs/verification.md](docs/verification.md) says what it can and cannot hear.
+
+## Where this is going
+
+The goal is an AI that composes very good guqin music. The score is made for it to write, `check` and `verify` are made for it to learn from, and one processor core plays 5 to 10 seconds of music a second. [docs/roadmap.md](docs/roadmap.md) has the plan.
+
+## Development
+
+```bash
+pip install -e . --group dev
+./check.sh
+```
+
+`./check.sh` runs everything that must hold before a change goes in: formatting, lint, the example scores and the tests. It takes about a minute. [AGENTS.md](AGENTS.md) is a map of the code for people and for coding agents.
 
 ## License
 
-Code: MIT. Example scores in `examples/` are original compositions, CC BY 4.0.
+MIT

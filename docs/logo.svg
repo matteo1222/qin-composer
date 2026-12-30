@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120" role="img" aria-label="A guqin seen from above">
+  <path d="M18 34 Q18 22 30 22 L96 25 Q112 27 122 33 Q134 25 150 22 L402 27 Q414 28 420 34 L520 33 Q542 35 542 60 Q542 85 520 87 L420 86 Q414 92 402 93 L150 98 Q134 95 122 87 Q112 93 96 95 L30 98 Q18 98 18 86 Z" fill="#5b1f1a"/>
+  <rect x="62" y="24" width="7" height="72" rx="2" fill="#2b0f0c"/>
+  <g stroke="#e8d9b5" stroke-width="1.1">
+    <path d="M65 36 L528 44M65 44 L528 49.300M65 52 L528 54.600M65 60 L528 60M65 68 L528 65.300M65 76 L528 70.600M65 84 L528 76"/>
+  </g>
+  <g fill="#f4ead2">
+    <circle cx="122.9" cy="38" r="2.4"/><circle cx="142.2" cy="31" r="2.4"/><circle cx="157.6" cy="31" r="2.4"/><circle cx="180.8" cy="31" r="2.6"/><circle cx="219.3" cy="31" r="2.6"/><circle cx="250.2" cy="31" r="2.6"/><circle cx="296.5" cy="31.5" r="4"/><circle cx="342.8" cy="32" r="2.6"/><circle cx="373.7" cy="32" r="2.6"/><circle cx="412.3" cy="33" r="2.6"/><circle cx="435.4" cy="38" r="2.4"/><circle cx="450.9" cy="38" r="2.4"/><circle cx="470.1" cy="38" r="2.4"/>
+  </g>
+</svg>
