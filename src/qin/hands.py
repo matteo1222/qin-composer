@@ -32,7 +32,7 @@ class Touch:
 
 NAIL = Touch(0.00025, 1.4e5, 1.2, 0.27, 0.005, 1500, 4.5, 1.1e-5, 0.0004)
 NAIL_AND_FLESH = Touch(0.00045, 7e4, 2.0, 0.33, 0.008, 1400, 6.0, 1.3e-5, 0.0005)
-NAIL_EDGE = Touch(0.00015, 2.4e5, 0.8, 0.27, 0.005, 1500, 4.5, 2.0e-5, 0.00025)  # 泛音 want a clear, bright attack
+NAIL_EDGE = Touch(0.0004, 8e4, 2.0, 0.27, 0.005, 1500, 6.0, 8e-6, 0.0008)  # 泛音: rounder, so the scrape stays out
 
 
 @dataclass(frozen=True)
@@ -210,12 +210,12 @@ def play(performance, sustain=1.0, tail=3.0, seed=4, strings=STEEL):
                 left.rest(max(t - 0.055, before + 0.05), t - 0.016, 0.10, press=0.25, damping=5.0)
             if n.kind == "harmonic":
                 left.press[left.row(t - 0.04) :] = 0
-                # A touch, not a press, for twelve swings of the open string: shorter and the open string sounds through,
-                # longer and the finger eats the high partials that make a harmonic clear.
-                off = t + 12 / hz
+                # A touch, not a press, for fourteen swings of the open string: shorter and the open string sounds through,
+                # longer and the finger eats the high partials that make a harmonic clear. It leaves slowly, without a tick.
+                off = t + 14 / hz
                 a, b = left.row(t - 0.11), left.row(off)
-                ramp = np.minimum(1, np.minimum(np.arange(b - a) * ROW / 0.03, np.arange(b - a)[::-1] * ROW / 0.02))
-                left.rest(t - 0.11, off, LENGTH * 2 ** (-n.place / 12), press=0.1 * ramp, damping=0.15, stiffness=200.0)
+                ramp = np.minimum(1, np.minimum(np.arange(b - a) * ROW / 0.03, np.arange(b - a)[::-1] * ROW / 0.08))
+                left.rest(t - 0.11, off, LENGTH * 2 ** (-n.place / 12), press=0.2 * ramp, damping=0.3, stiffness=50.0)
             if n.stroke:
                 plucks.append(_right(n, t, mine[i - 1] if i else None, tension, rng, strings))
         for hush in performance.hushes:
@@ -241,6 +241,8 @@ def _right(n, t, previous, tension, rng, strings):
         x = float(place_of(n.string, previous.end_place, strings)) - 0.02
     else:
         x = float(np.clip(rng.normal(0.058 if n.stroke == "挑" else 0.062, 0.007), 0.045, 0.085))
+        if n.kind == "harmonic":
+            x += 0.05  # further from the bridge: less of the open string and of the wood's knock beside the harmonic
     soft = by_left or n.stroke in ("勾", "抹", "打")
     lean = (0.12 + rng.normal() * 0.03, 1.05 + rng.normal() * 0.05)
     when = t + (0 if n.chord else rng.normal() * 0.002)
