@@ -14,7 +14,7 @@ There are three questions, and a different tool answers each.
 
 ## What the ear catches
 
-Measured on the five examples:
+Measured on five of the examples:
 
 - No false alarms on 463 notes.
 - With the whole score moved by a semitone, it objects to at least 95% of the notes it measures. The tests insist on this.

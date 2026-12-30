@@ -24,7 +24,8 @@ def test_every_note_is_heard_and_in_tune(path):
     recording = sound.record(performance)
     verdict = ear.listen(recording, performance)
     assert not verdict.problems, "\n".join(map(str, verdict.problems))
-    assert len(verdict.measured) >= 0.4 * len(verdict.notes)
+    long_enough = [n for n in performance.notes if n.seconds > 0.4]
+    assert len(verdict.measured) >= 0.5 * len(long_enough)
 
     # and the ear is awake: move every note of the score a semitone and it objects to nearly all of them
     wrong = replace(performance, notes=[replace(n, pitch=n.pitch + 1) for n in performance.notes])
