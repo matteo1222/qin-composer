@@ -1,7 +1,6 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.webp">
-  <img src="docs/hero-light.webp" alt="qin-composer: a guqin in front of ink mountains" width="100%">
-</picture>
+<p align="center">
+  <img src="docs/hero.jpg" alt="qin-composer: a guqin in front of ink mountains">
+</p>
 <p align="center"><sub>The mountains follow the loudness of <a href="examples/fengguo.qin">風過千山</a>, one range for each octave. The gold lines are how the computed wood moves at 4477 Hz.</sub></p>
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square">
