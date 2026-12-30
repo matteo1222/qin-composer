@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from qin import hands
-from qin.engine import HOLD, RATE
+from qin.engine import HOLD, RATE, EngineError
 from qin.instrument import instrument, wood
 from qin.performance import read
 from qin.score import TUNINGS, midi
@@ -69,6 +69,14 @@ def test_a_held_note_dies_away(item):
     y = simulate(read(f"速30\n{item}*4 -")).mean(1)
     second = [np.abs(np.fft.rfft(y[int(t * RATE) : int(t * RATE) + RATE] * np.hanning(RATE)))[1000:8000] for t in (0.4, 7)]
     assert 20 * np.log10(np.linalg.norm(second[1]) / np.linalg.norm(second[0])) < -45
+
+
+@pytest.mark.parametrize("place", [-0.01, LENGTH + 0.1, float("nan")])
+def test_a_finger_off_the_string_is_refused(place):
+    motion = np.zeros((5, 7, 300))
+    motion[0, 3, 100] = place
+    with pytest.raises(EngineError, match="off the string"):
+        instrument().run(motion, [], 4000)
 
 
 def test_a_harmonic_keeps_only_the_partials_with_a_node_under_the_finger():

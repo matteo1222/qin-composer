@@ -214,6 +214,8 @@ class Engine:
         rows = hands.shape[2]
         if hands.shape[:2] != (5, 7) or rows < samples // HOLD + 2:
             raise EngineError(f"hand motion of shape {hands.shape} is too short for {samples} samples")
+        if not (hands[0].min() >= 0 and hands[0].max() < LENGTH):
+            raise EngineError(f"a finger is off the string: every place must lie between 0 and {LENGTH} m")
         plucks = sorted(plucks, key=lambda p: p.start)
         paths = [np.ascontiguousarray(p.path, np.float32) for p in plucks]
         array = (Pluck * max(1, len(plucks)))(
