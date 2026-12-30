@@ -86,11 +86,33 @@ def _room():
     return out * fade + low * (1 - fade)
 
 
-def in_room(dry, amount=0.8):
+@lru_cache(maxsize=1)
+def _hall():
+    """A small stone hall, 2.8 s, as a diffuse tail: in every octave noise that dies at that octave's pace."""
+    n, rng = int(3 * RATE), np.random.default_rng(3)
+    noise = rng.normal(size=(n, 2))
+    noise[: int(0.015 * RATE)] = 0  # the first wall is 5 m away
+    spectrum, hz = np.fft.rfft(noise, axis=0), np.maximum(np.fft.rfftfreq(n, 1 / RATE), 1)
+    out, t = np.zeros((n, 2)), np.arange(n)[:, None] / RATE
+    for middle in 62.5 * 2.0 ** np.arange(9):
+        octave = np.exp(-0.5 * (np.log2(hz / middle) / 0.42) ** 2)[:, None]
+        lasts = 2.8 * min(1.1, (1000 / middle) ** 0.35 if middle > 500 else 1.1 if middle < 200 else 1)
+        out += np.fft.irfft(spectrum * octave, n, axis=0) * np.exp(-6.9 * t / lasts)
+    return 0.25 * out / np.sqrt((out**2).sum(0))
+
+
+SPACES = {"hall": (_hall, 0.35), "study": (_room, 1.0)}  # the echoes, and how far apart left and right are (1 = at the strings)
+
+
+def in_room(dry, amount=0.8, space="hall"):
+    """In the hall the microphones stand back, so both hear more of the same."""
+    echoes, width = SPACES[space]
+    middle = dry.mean(1, keepdims=True)
+    direct = middle + width * (dry - middle)
     if not amount:
-        return dry
-    middle = dry.mean(1)
-    return dry + amount * np.stack([fftconvolve(middle, _room()[:, m])[: len(dry)] for m in range(2)], 1).astype(np.float32)
+        return direct
+    tail = [fftconvolve(middle[:, 0], echoes()[:, m])[: len(dry)] for m in range(2)]
+    return direct + amount * np.stack(tail, 1).astype(np.float32)
 
 
 def level(y):
@@ -106,11 +128,11 @@ def level(y):
     return np.clip(y * gain[:, None], -0.99, 0.99).astype(np.float32)
 
 
-def record(performance, sustain=1.0, room=0.8, jobs=None, progress=None, strings=STEEL, qin=DATA):
+def record(performance, sustain=1.0, room=0.8, jobs=None, progress=None, strings=STEEL, qin=DATA, space="hall"):
     """The finished piece: samples x 2 at 44.1 kHz."""
     dry = simulate(performance, sustain, jobs, progress, strings, qin)
     dry = sosfilt(butter(2, 20, "high", fs=RATE, output="sos"), dry, axis=0)  # a finger that leans on the board is no sound
-    y = level(in_room(dry, room))
+    y = level(in_room(dry, room, space))
     fade = min(len(y), int(2.5 * RATE))
     y[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None] ** 2
     return y

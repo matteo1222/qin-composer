@@ -12,23 +12,24 @@ from qin.sound import simulate
 from qin.strings import LENGTH, OPEN_HZ, SILK, STEEL, string
 
 SECONDS = 1.6
+LOSSY = 0.5  # the slow simulation had strings with twice the inner loss, and a softer rim to the finger
 STRUNG = tuple(hz * 2 ** (cents / 1200) for hz, cents in zip(OPEN_HZ, STEEL.lift))  # as the slow simulation was strung
 
 
 def play(index, stop=None, press=7.0, force=4.0, brush=False):
     """One pluck at 0.2 s, 6 cm from the bridge; a finger may hold the string at `stop` metres from the bridge."""
     rows = int(SECONDS * RATE) // HOLD + 3
-    motion = np.zeros((5, 7, rows))
-    motion[0], motion[2], motion[3] = 0.5, 9e3, 1.5
+    motion = np.zeros((6, 7, rows))
+    motion[0], motion[2], motion[3], motion[5] = 0.5, 9e3, 1.5, 0.3
     if stop:
         t = np.arange(rows) * HOLD / RATE
         end = 0.25 if brush else 1.5
         motion[0, index], motion[4, index] = stop, 1.5e-6
         motion[1, index] = press * np.clip((t - 0.05) / 0.02, 0, 1) * np.clip((end - t) / 0.012, 0, 1) * (t < end)
         if brush:
-            motion[2, index], motion[3, index] = 900, 2.5
+            motion[2, index], motion[3, index], motion[5, index] = 900, 2.5, 0.5
     pluck = hands.pluck(index, string(index, OPEN_HZ[index]).tension, 0.2, 0.06, force, speed=0.8)
-    return wood().radiate(instrument(STRUNG).run(motion, [pluck], int(SECONDS * RATE)))[:, 0]
+    return wood().radiate(instrument(STRUNG, LOSSY).run(motion, [pluck], int(SECONDS * RATE)))[:, 0]
 
 
 def loudest_near(y, hz, start=0.3, seconds=1.0):
@@ -60,7 +61,7 @@ def test_a_finger_shortens_the_string(semitones):
 @pytest.mark.parametrize("tuning", [*TUNINGS.values(), "C2 C2 F2 G2 A2 C3 D3"])
 def test_every_tuning_can_be_strung(tuning):
     hz = tuple(440 * 2 ** ((midi(n) - 69) / 12) for n in tuning.split())
-    out = instrument(hz).run(np.zeros((5, 7, 300)), [hands.pluck(1, string(1, hz[1]).tension, 0.03, 0.06, 4.0)], 4000)
+    out = instrument(hz).run(np.zeros((6, 7, 300)), [hands.pluck(1, string(1, hz[1]).tension, 0.03, 0.06, 4.0)], 4000)
     assert np.isfinite(out).all() and np.ptp(out) > 0
 
 
@@ -100,7 +101,7 @@ def test_a_harmonic_hides_the_open_string(item, node):
 
 @pytest.mark.parametrize("place", [-0.01, LENGTH + 0.1, float("nan")])
 def test_a_finger_off_the_string_is_refused(place):
-    motion = np.zeros((5, 7, 300))
+    motion = np.zeros((6, 7, 300))
     motion[0, 3, 100] = place
     with pytest.raises(EngineError, match="off the string"):
         instrument().run(motion, [], 4000)
@@ -119,7 +120,7 @@ def test_nothing_rings_forever_or_grows():
 
 
 def test_silence_without_hands():
-    out = instrument().run(np.zeros((5, 7, 300)), [], 4000)
+    out = instrument().run(np.zeros((6, 7, 300)), [], 4000)
     assert np.abs(np.diff(out, axis=0)).max() < 1e-6
 
 

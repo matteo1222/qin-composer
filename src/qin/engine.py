@@ -209,10 +209,10 @@ class Engine:
             self._lib.engine_put_grid(self._ptr, i, soft, _floats(np.ascontiguousarray(pad(shape), np.float32)))
 
     def run(self, hands, plucks, samples, skip=0):
-        """hands: 5 x 7 x rows (place m, press N, stiffness N/m, damping Ns/m, rub m). Returns (samples - skip) x CHANNELS."""
+        """hands: 6 x 7 x rows, as hands.Hands.motion. Returns (samples - skip) x CHANNELS."""
         hands = np.ascontiguousarray(hands, np.float32)
         rows = hands.shape[2]
-        if hands.shape[:2] != (5, 7) or rows < samples // HOLD + 2:
+        if hands.shape[:2] != (6, 7) or rows < samples // HOLD + 2:
             raise EngineError(f"hand motion of shape {hands.shape} is too short for {samples} samples")
         if not (hands[0].min() >= 0 and hands[0].max() < LENGTH):
             raise EngineError(f"a finger is off the string: every place must lie between 0 and {LENGTH} m")

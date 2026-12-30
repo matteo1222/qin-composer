@@ -12,6 +12,9 @@ from .strings import string as string_of
 STRIKE = 0.008  # seconds from the first touch of 罨 to full pressure
 LEAD = 0.5  # seconds before the first note, so that the first finger can arrive
 RUB, RUB_SPEED = 1.5e-6, 0.35  # metres the winding lifts a finger that slides this fast (m/s) or faster; slow ones are silent
+# Damping of the fingertip's rim against its middle. Pressed flesh is hard: real stopped notes ring almost as long as open ones.
+# A finger that only touches is soft all over, and takes the shine off a harmonic.
+HARD_RIM, SOFT_RIM = 0.03, 0.4
 FIRM, RESTING = 7.0, 0.3  # newtons: a finger that stops the string, a finger that only quiets it
 
 
@@ -45,7 +48,9 @@ class Pluck:
 
 @dataclass(frozen=True)
 class Hands:
-    motion: np.ndarray  # 5 x 7 x rows: place m, press N, stiffness N/m, damping Ns/m, rub m
+    motion: (
+        np.ndarray
+    )  # 6 x 7 x rows: place m, press N, stiffness N/m, damping Ns/m, rub m, damping at the edge of the fingertip Ns/m
     plucks: list
     seconds: float
 
@@ -110,7 +115,7 @@ class _Left:
         self.place = np.full(rows, 0.6 * LENGTH)
         self.press = np.zeros(rows)
         self.stiffness = np.full(rows, 9e3)
-        self.damping = np.full(rows, 1.5 / sustain)
+        self.damping = np.full(rows, 0.75 / sustain)
         self.rows = rows
 
     def row(self, time):
@@ -154,7 +159,7 @@ def play(performance, sustain=1.0, tail=3.0, seed=4, strings=STEEL):
     rows = int(seconds / ROW) + 4
     notes = performance.notes
     stops = [(n.time, float(place_of(n.string, n.place, strings)), n.string) for n in notes if n.kind in ("stopped", "carried")]
-    motion, plucks = np.zeros((5, 7, rows)), []
+    motion, plucks = np.zeros((6, 7, rows)), []
 
     for s in range(7):
         hz = 440 * 2 ** ((performance.open_strings[s] - 69) / 12)
@@ -167,6 +172,10 @@ def play(performance, sustain=1.0, tail=3.0, seed=4, strings=STEEL):
             t = n.time + LEAD
             until = mine[i + 1].time + LEAD if i + 1 < len(mine) else seconds
             before = mine[i - 1].time + LEAD if i else 0.0
+            hushed = [h + LEAD for h in performance.hushes]
+            if any(before < h < t for h in hushed):
+                held = None  # after 伏 the finger comes down anew
+            until = min([until, *(h for h in hushed if h > t)])
             if n.kind in ("stopped", "carried"):
                 # one left hand: a stop far away on another string takes the finger from this one
                 far = [
@@ -181,9 +190,10 @@ def play(performance, sustain=1.0, tail=3.0, seed=4, strings=STEEL):
                 if n.kind == "stopped" and held is not None and n.stroke:
                     travel = min(0.10, 0.5 * max(0.0, t - free_at))
                     a, b = left.row(t - travel), left.row(t)
-                    w = ease(np.arange(b - a) * ROW / max(0.8 * travel, 0.01))
-                    left.place[a:b] = held + (places[0] - held) * w
-                    left.press[a:b] = np.where(w < 0.98, 0.25 * FIRM, FIRM)
+                    u = np.arange(b - a) * ROW / max(travel, 0.01)
+                    left.place[a:b] = held + (places[0] - held) * ease((u - 0.2) / 0.6)
+                    # it lightens and presses again within the way; at once would knock on the wood
+                    left.press[a:b] = FIRM * (1 - 0.75 * ease(u / 0.3) * ease((1 - u) / 0.3))
                 elif n.stroke or (n.kind == "carried" and held is None):
                     land = min(0.055, 0.5 * (t - before))  # the flesh quiets the string, then presses
                     left.rest(t - land, t - 0.4 * land, places[0], damping=4.0)
@@ -226,7 +236,8 @@ def play(performance, sustain=1.0, tail=3.0, seed=4, strings=STEEL):
             left.rest(t, t + 0.16, 0.42, damping=6.0)
         speed = np.abs(np.gradient(left.place)) / ROW
         rub = RUB * np.minimum(1, speed / RUB_SPEED) ** 1.5
-        motion[:, s] = left.place, left.press, left.stiffness, left.damping, rub
+        rim = np.where(left.press < 1, SOFT_RIM, HARD_RIM)
+        motion[:, s] = left.place, left.press, left.stiffness, left.damping, rub, rim * left.damping
     motion[0] = np.clip(motion[0], 0.05, 1.10)
     return Hands(motion, plucks, seconds)
 

@@ -289,7 +289,7 @@ static void wood_push(WoodAt *at, float force, float dt) { at->speed -= at->give
 
 /* ---- hands ----------------------------------------------------------------------------- */
 
-typedef struct { const float *x, *press, *stiffness, *damping, *rub; } LeftHand; /* one string, one row per HOLD samples */
+typedef struct { const float *x, *press, *stiffness, *damping, *rub, *edge; } LeftHand; /* one string, one row per HOLD samples */
 
 static void prepare_nail(const String *s, const Pluck *pl, NailState *n) {
     V give = {0};
@@ -342,10 +342,10 @@ typedef struct { float pad[2], soft[2], board; } Grip;
  * bridge that only absorbs, and the hard board below. `y` and `soft_move` come in as the string
  * would move without the finger; everything is solved together so that no contact feeds energy in.
  */
-static Grip grip(String *s, WoodAt *wood, float gap, float press, float stiffness, float damping, float bump,
+static Grip grip(String *s, WoodAt *wood, float gap, float press, float stiffness, float damping, float edge, float bump,
                  const float y[2], const float y_old[2], const float soft_move[2], float dt) {
     Grip g = {{0}, {0}, 0};
-    float soft_damping = .2f * damping * fminf(1, press / .25f); /* a light touch is only the very tip */
+    float soft_damping = edge * fminf(1, press / .25f); /* a light touch is only the very tip */
     float absorb = (soft_damping / dt) / (1 + soft_damping * s->soft_give / dt);
     float up = y[0] - absorb * s->cross_give * soft_move[0], across = y[1] - absorb * s->cross_give * soft_move[1];
     float give = s->pad_give - absorb * s->cross_give * s->cross_give;
@@ -486,7 +486,7 @@ static void handle(const Engine *e, int which, String *s, int sample, float dt, 
             if (fabsf(speed) > 1e-4f)
                 bump = hand->rub[row0] * (.55f * sinf(6.2831853f * fmodf(place / s->winding, 1)) + .8f * roughness(e, place / 6e-6f));
             float gap = .0009f + .0135f * powf(1 - place / LENGTH, 1.25f);
-            g = grip(s, &under, gap, press, hand->stiffness[row0], hand->damping[row0], bump, y, y_old, soft_move, fine);
+            g = grip(s, &under, gap, press, hand->stiffness[row0], hand->damping[row0], hand->edge[row0], bump, y, y_old, soft_move, fine);
             finger_on_wood += g.board / FINE;
         } else s->resting = 0;
 
@@ -578,7 +578,7 @@ static float stretching(String *s) {
 /* ---- the loop -------------------------------------------------------------------------------- */
 
 /*
- * hands: 5 tables (place, press, stiffness, damping, rub), each STRINGS x rows, one row per HOLD samples.
+ * hands: 6 tables (place, press, stiffness, damping, rub, edge), each STRINGS x rows, one row per HOLD samples.
  * plucks: sorted by start. out: (samples - skip) x CHANNELS. Returns string-samples that needed fine steps.
  */
 int engine_run(const Engine *instrument, float rate, int samples, int skip, const float *hands, int rows,
@@ -605,7 +605,8 @@ int engine_run(const Engine *instrument, float rate, int samples, int skip, cons
                 if (plucks[j].string == i && t < plucks[j].start + (plucks[j].rows - 1) * HOLD) active[actives++] = j;
             if ((t + 2 * i) % LOOK == 0) look_at_board(e, s, rate);
             LeftHand hand = {hands + i * rows, hands + (STRINGS + i) * rows, hands + (2 * STRINGS + i) * rows,
-                             hands + (3 * STRINGS + i) * rows, hands + (4 * STRINGS + i) * rows};
+                             hands + (3 * STRINGS + i) * rows, hands + (4 * STRINGS + i) * rows,
+                             hands + (5 * STRINGS + i) * rows};
             int row = t / HOLD;
             const float ends[4] = {end[3 * i], end[3 * i + 1], end[21 + 2 * i], end[22 + 2 * i]};
             if (actives || s->nears || hand.press[row] > 0 || hand.press[row + 1] > 0) {
