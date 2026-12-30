@@ -84,6 +84,9 @@ class Wood:
         return out[SETTLE : len(forces)]
 
 
+LIFT = (7.2, 4.2, 2.1, 1.4, 1.1, 0.3, 0.3)  # cents the wood raises each string, so a player tunes it that much lower
+
+
 @lru_cache(maxsize=1)
 def wood():
     return Wood()
@@ -92,4 +95,4 @@ def wood():
 @lru_cache(maxsize=4)
 def instrument(open_hz=OPEN_HZ, sustain=1.0):
     """The qin strung and tuned: an Engine."""
-    return Engine(wood(), [string(i, hz, sustain) for i, hz in enumerate(open_hz)])
+    return Engine(wood(), [string(i, hz / 2 ** (LIFT[i] / 1200), sustain) for i, hz in enumerate(open_hz)])

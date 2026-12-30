@@ -5,13 +5,14 @@ import pytest
 
 from qin import hands
 from qin.engine import HOLD, RATE, EngineError
-from qin.instrument import instrument, wood
+from qin.instrument import LIFT, instrument, wood
 from qin.performance import read
 from qin.score import TUNINGS, midi
 from qin.sound import simulate
 from qin.strings import DIAMETER, LENGTH, OPEN_HZ, string
 
 SECONDS = 1.6
+STRUNG = tuple(hz * 2 ** (cents / 1200) for hz, cents in zip(OPEN_HZ, LIFT))  # as the slow simulation was strung
 
 
 def play(index, stop=None, press=7.0, force=4.0, brush=False):
@@ -27,7 +28,7 @@ def play(index, stop=None, press=7.0, force=4.0, brush=False):
         if brush:
             motion[2, index], motion[3, index] = 900, 2.5
     pluck = hands.pluck(index, string(index, OPEN_HZ[index]).tension, 0.2, 0.06, force, speed=0.8)
-    return wood().radiate(instrument().run(motion, [pluck], int(SECONDS * RATE)))[:, 0]
+    return wood().radiate(instrument(STRUNG).run(motion, [pluck], int(SECONDS * RATE)))[:, 0]
 
 
 def loudest_near(y, hz, start=0.3, seconds=1.0):
@@ -69,6 +70,32 @@ def test_a_held_note_dies_away(item):
     y = simulate(read(f"速30\n{item}*4 -")).mean(1)
     second = [np.abs(np.fft.rfft(y[int(t * RATE) : int(t * RATE) + RATE] * np.hanning(RATE)))[1000:8000] for t in (0.4, 7)]
     assert 20 * np.log10(np.linalg.norm(second[1]) / np.linalg.norm(second[0])) < -45
+
+
+def _peaks(item, hz, partials):
+    """Frequency and level of the loudest thing near each partial of `hz`."""
+    y = simulate(read(f"速30\n{item}*2 -"), jobs=1).mean(1)[int(0.7 * RATE) : int(1.9 * RATE)]
+    power = np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 18)) ** 2
+    f = np.fft.rfftfreq(1 << 18, 1 / RATE)
+    near = [np.flatnonzero(abs(f - hz * n) < 0.03 * hz) for n in partials]
+    best = np.array([k[np.argmax(power[k])] for k in near])
+    return f[best], 10 * np.log10(power[best])
+
+
+@pytest.mark.parametrize("item, semitones", [("散一", 0), ("散三", 0), ("大9一", 7.02), ("大7四", 12), ("名10六", 4.98)])
+def test_strings_agree_on_the_pitch(item, semitones):
+    """Open or stopped, thick or thin, within 4 cents: two strings that play the same note must not beat."""
+    hz = OPEN_HZ["一二三四五六七".index(item[-1])] * 2 ** (semitones / 12)
+    f, level = _peaks(item, hz, range(1, 7))
+    cents = 1200 * np.log2(f / (hz * np.arange(1, 7)))
+    assert abs(np.average(cents, weights=10 ** (level / 40))) < 4
+
+
+@pytest.mark.parametrize("item, node", [("泛7六", 2), ("泛7三", 2), ("泛9六", 3), ("泛10三", 4)])
+def test_a_harmonic_hides_the_open_string(item, node):
+    _, level = _peaks(item, OPEN_HZ["一二三四五六七".index(item[-1])], range(1, 13))
+    kept = np.arange(1, 13) % node == 0
+    assert level[~kept].max() < level[kept].max() - 28
 
 
 @pytest.mark.parametrize("place", [-0.01, LENGTH + 0.1, float("nan")])

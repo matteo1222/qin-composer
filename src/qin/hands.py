@@ -15,8 +15,16 @@ RUB, RUB_SPEED = 1.5e-6, 0.35  # metres the winding lifts a finger that slides t
 FIRM, RESTING = 7.0, 0.3  # newtons: a finger that stops the string, a finger that only quiets it
 
 # A stiff string stopped short sounds sharp, so a player's ear moves the finger back: cents, by string and semitones.
-SHARP_STRINGS, SHARP_PLACES = [0, 2, 4, 6], [0, 2, 5, 9, 14, 21, 31]
-SHARP = [[10, 18, 20, 28, 44, 74, 130], [5, 8, 12, 16, 24, 40, 70], [3, 4, 8, 8, 12, 24, 42], [2, 4, 4, 4, 8, 16, 28]]
+SHARP_PLACES = [0, 2, 5, 9, 14, 21, 31]
+SHARP = [
+    [10, 10, 11, 18, 34, 63, 132],
+    [8, 8, 10, 15, 27, 50, 105],
+    [5, 6, 8, 12, 20, 36, 75],
+    [4, 5, 6, 10, 15, 27, 56],
+    [3, 4, 5, 8, 12, 20, 42],
+    [2, 4, 4, 6, 9, 15, 30],
+    [2, 3, 4, 6, 8, 13, 26],
+]
 
 
 @dataclass(frozen=True)
@@ -55,12 +63,7 @@ class Hands:
 
 def intonation(string, semitones):
     """How far (in semitones) a finger must move back to sound in tune."""
-    p = np.asarray(semitones, float)
-    rows = np.array([np.interp(p, SHARP_PLACES, row) for row in SHARP])
-    i = np.searchsorted(SHARP_STRINGS, string, "right") - 1
-    j = min(i + 1, 3)
-    a = 0 if i == j else (string - SHARP_STRINGS[i]) / 2
-    return (rows[i] * (1 - a) + rows[j] * a) / 100
+    return np.interp(np.asarray(semitones, float), SHARP_PLACES, SHARP[string]) / 100
 
 
 def place_of(string, semitones):
@@ -214,9 +217,10 @@ def play(performance, sustain=1.0, tail=3.0, seed=4):
                 left.rest(max(t - 0.055, before + 0.05), t - 0.016, 0.10, press=0.25, damping=5.0)
             if n.kind == "harmonic":
                 left.press[left.row(t - 0.04) :] = 0
-                a, b = left.row(t - 0.11), left.row(t + 0.05)
+                # A touch, not a press: too heavy or too short and the open string sounds through the harmonic.
+                a, b = left.row(t - 0.11), left.row(t + 0.12)
                 ramp = np.minimum(1, np.minimum(np.arange(b - a) * ROW / 0.03, np.arange(b - a)[::-1] * ROW / 0.02))
-                left.rest(t - 0.11, t + 0.05, LENGTH * 2 ** (-n.place / 12), press=0.10 * ramp, damping=2.5, stiffness=900.0)
+                left.rest(t - 0.11, t + 0.12, LENGTH * 2 ** (-n.place / 12), press=0.05 * ramp, damping=0.15, stiffness=200.0)
             if n.stroke:
                 plucks.append(_right(n, t, mine[i - 1] if i else None, tension, rng))
         for hush in performance.hushes:
