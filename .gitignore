@@ -1,7 +1,7 @@
 __pycache__/
+*.egg-info/
+.venv/
 *.wav
 *.mp3
-corpus/
-drafts/
-*.pt
 .pytest_cache/
+.ruff_cache/
