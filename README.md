@@ -129,3 +129,5 @@ pip install -e . --group dev
 ## License
 
 MIT
+
+How fast the strings lose their sound was fitted to [open strings recorded by RafaelCaro](https://freesound.org/people/RafaelCaro/sounds/176266/) (CC BY 4.0). No recording is in this repository.
