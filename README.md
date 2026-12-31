@@ -13,6 +13,21 @@ Qin is a small tool for writing guqin (古琴) music as text and hearing it on a
 
 A score reads the way [減字譜](docs/score.md) is spoken: `綽大9勾三吟` is one note. The sound is not sampled. It is [computed](docs/physics.md) from the wood, the strings and the two hands. When a score or a recording is wrong, `qin` says where, so a person or an AI can fix it and try again.
 
+## Inside one note
+
+<p align="center">
+  <img src="docs/physics.gif" alt="One plucked note in slow motion: the nail pulls the string, the bend runs along it, the wood ripples, and pressure waves leave through the air">
+</p>
+
+This is the simulation itself, drawn from its own numbers every 0.2 milliseconds:
+
+1. **The nail** drags the string about 3 mm aside, leans over and slips off.
+2. **The string** does not just spring back. The bend runs to the far end and home again, 87 times a second. That is the pitch.
+3. **The wood** is shaken at both ends of the string and moves by about a hundredth of a millimetre. Each gold line in the picture is half a thousandth.
+4. **The air** is pushed by the wood, and that pressure is what you hear.
+
+After cloning, open [docs/3d/index.html](docs/3d/index.html) in a browser. There you can turn the qin by hand, stop time, hear the note, and compare an open string, a stopped one and a harmonic. [docs/physics.md](docs/physics.md) explains the rest.
+
 ## Getting started
 
 Install from source (it needs Python 3.11 and a C compiler, which `xcode-select --install` or `apt install gcc` gives you):

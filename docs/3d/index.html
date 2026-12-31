@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside one guqin note</title>
+<meta name="claude:search" content="An interactive 3D explainer of a simulated guqin (古琴). Watch one pluck about 200 times slower than life: the nail, the string, the left finger, the wood and the air, computed by a physical model. Turn the instrument, step through five stages, compare an open, a stopped and a harmonic note, and hear each one.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Noto+Serif+TC:wght@600&display=swap">
+<style>
+:root{--paper:#f4eddd;--ink:#22303a;--soft:#5c666b;--red:#bf3b2b;--line:#d9cfb8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:var(--paper);color:var(--ink);font:17px/1.55 "Source Serif 4","Noto Serif TC",Georgia,serif;display:flex;flex-direction:column}
+#stage{position:relative;flex:1 1 58vh;min-height:300px;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+h1{position:absolute;left:max(4vw,16px);top:14px;margin:0;font-size:clamp(26px,4vw,44px);line-height:1.05;font-weight:600;pointer-events:none}
+#scale{position:absolute;left:max(4vw,16px);top:calc(20px + clamp(26px,4vw,44px)*1.05);margin:0;max-width:calc(100% - 130px);font-size:14px;color:var(--soft);pointer-events:none}
+#sun{position:absolute;right:max(4vw,16px);top:14px;width:76px;height:76px;border-radius:50%;border:0;background:var(--red);color:#fff;font:600 15px/1.15 inherit;font-family:inherit;cursor:pointer}
+#sun:active{transform:scale(.96)}
+main{flex:none;padding:10px max(4vw,16px) 18px;display:grid;gap:10px;border-top:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+button.pick{min-height:44px;padding:6px 14px;font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:22px;cursor:pointer}
+button.pick[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#words{margin:0;max-width:68ch;min-height:5.2em}
+#play{width:88px}
+#time{flex:1 1 160px;height:44px;margin:0;accent-color:var(--red)}
+@media(min-width:900px){main{grid-template-columns:auto 1fr;column-gap:48px}#words{grid-column:2;grid-row:1/4;align-self:center;min-height:0;font-size:19px}}
+@media(max-width:600px){#sun{width:62px;height:62px;font-size:14px}body{font-size:16px}#stage{flex-basis:44vh}#words{min-height:7.75em}button.pick{padding:6px 11px}#notes .long{display:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" aria-label="A guqin in three dimensions. Drag to turn it, pinch or scroll to come closer."></canvas>
+  <h1>Inside one guqin note</h1>
+  <button id="sun">Hear it</button>
+  <p id="scale"></p>
+</div>
+<main>
+  <div class="row" id="steps" role="group" aria-label="What to look at"></div>
+  <div class="row" id="notes" role="group" aria-label="Which note"></div>
+  <div class="row"><button class="pick" id="play">Pause</button><input type="range" id="time" min="0" max="1000" value="0" aria-label="Moment in the note"></div>
+  <p id="words">Loading the film of the simulation.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="film.js"></script>
+<script src="qin3d.js"></script>
+</body>
+</html>

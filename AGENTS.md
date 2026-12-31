@@ -38,6 +38,7 @@ Every arrow goes one way. `ear.py` must never look at how the sound was made, or
 - **The sound**: change `hands.py` or `strings.py`, then listen. Numbers cannot tell you whether it is better. The person who owns the repo likes the sound as it is, so ask before changing it.
 - **The engine**: `tests/test_physics.py` compares it with textbook physics and with a slow, direct simulation. If the comparison fails, the engine is wrong, not the reference.
 - **The qin itself**: change `luthier/shape.py`, run `python -m qin.luthier`, commit the new `instrument.npz`.
+- **The 3D picture**: `docs/3d/qin3d.js` draws, `tools/film.py` takes the numbers from the engine, `tools/gif.js` films the README picture.
 
 ## Style
 

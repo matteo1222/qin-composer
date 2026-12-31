@@ -46,6 +46,7 @@ class Wood:
         self.rate = rate[pick]
         read = right[:n, pick] * np.r_[np.full(len(pairs), 2.0), np.ones(len(real))]
         write = left[pick, total : total + n].T
+        self.shape_out, self.flow_out = read, right[n:total, pick] * (read[0] / right[0, pick])  # for pictures: tools/film.py
 
         u, _, _ = np.linalg.svd(ends[:, :n] / np.sqrt(self.w[:n]), full_matrices=False)
         self.rim = np.zeros((len(ends), RIM_SHAPES))

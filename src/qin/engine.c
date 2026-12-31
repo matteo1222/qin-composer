@@ -575,14 +575,31 @@ static float stretching(String *s) {
     return total;
 }
 
+/* Pictures of the moving parts, for tools/film.py. Nobody else needs them. */
+typedef struct {
+    int first, every, frames;     /* in samples */
+    float *strings;               /* frames x STRINGS x (up, across) x partials */
+    float *wood;                  /* frames x (real, imaginary) x modes */
+    float *nails;                 /* frames x (across, up), of the pluck that comes first */
+} Film;
+
+static void expose(const Film *f, int t, const Engine *e, const NailState *nails) {
+    int i = (t - f->first) / f->every;
+    if (t < f->first || (t - f->first) % f->every || i >= f->frames) return;
+    for (int s = 0; s < STRINGS; s++) memcpy(f->strings + (size_t)(i * STRINGS + s) * 2 * PV * LANES, e->string[s].q, sizeof e->string[s].q);
+    memcpy(f->wood + (size_t)i * 2 * WV * LANES, e->wood.re, sizeof e->wood.re);
+    memcpy(f->wood + (size_t)(i * 2 + 1) * WV * LANES, e->wood.im, sizeof e->wood.im);
+    memcpy(f->nails + 2 * i, nails[0].at, sizeof nails[0].at);
+}
+
 /* ---- the loop -------------------------------------------------------------------------------- */
 
 /*
  * hands: 6 tables (place, press, stiffness, damping, rub, edge), each STRINGS x rows, one row per HOLD samples.
- * plucks: sorted by start. out: (samples - skip) x CHANNELS. Returns string-samples that needed fine steps.
+ * plucks: sorted by start. out: (samples - skip) x CHANNELS. film: NULL, or where to put pictures. Returns string-samples that needed fine steps.
  */
 int engine_run(const Engine *instrument, float rate, int samples, int skip, const float *hands, int rows,
-               const Pluck *plucks, int count, float *out) {
+               const Pluck *plucks, int count, float *out, const Film *film) {
     Engine *e = aligned_alloc(64, (sizeof(Engine) + 63) / 64 * 64);
     NailState *nails = aligned_alloc(64, sizeof(NailState) * (count + 1));
     if (!e || !nails) { free(e); free(nails); return -1; }
@@ -662,6 +679,7 @@ int engine_run(const Engine *instrument, float rate, int samples, int skip, cons
             for (int i = 0; i < RIM; i++) v += force[i] * e->mix[i];
             memcpy(frame, &v, sizeof v);
         }
+        if (film) expose(film, t, e, nails);
     }
     free(e); free(nails);
     return busy;

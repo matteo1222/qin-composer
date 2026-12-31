@@ -39,6 +39,20 @@ class Pluck(ct.Structure):
     _fields_ = [("string", ct.c_int), ("start", ct.c_int), ("rows", ct.c_int), ("nail", Nail), ("path", ct.POINTER(ct.c_float))]
 
 
+class Film(ct.Structure):
+    """Pictures of the moving parts: from sample `first`, one every `every` samples."""
+
+    _fields_ = [("first", ct.c_int), ("every", ct.c_int), ("frames", ct.c_int)] + [
+        (n, ct.POINTER(ct.c_float)) for n in ("_strings", "_wood", "_nails")
+    ]
+
+    def __init__(self, first, every, frames):
+        self.strings = np.zeros((frames, 7, 2, PARTIALS), np.float32)  # up, across
+        self.wood = np.zeros((frames, 2, WOOD_MODES), np.float32)  # real, imaginary
+        self.nails = np.zeros((frames, 2), np.float32)  # across, up
+        super().__init__(first, every, frames, _floats(self.strings), _floats(self.wood), _floats(self.nails))
+
+
 def cache_dir() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "qin"
 
@@ -89,6 +103,7 @@ def library():
                 ct.POINTER(Pluck),
                 ct.c_int,
                 floats,
+                ct.POINTER(Film),
             ]
             _library = lib
     return _library
@@ -208,8 +223,8 @@ class Engine:
             shape = np.sin((x - behind) * k) * np.exp(-0.5 * (k * width) ** 2)
             self._lib.engine_put_grid(self._ptr, i, soft, _floats(np.ascontiguousarray(pad(shape), np.float32)))
 
-    def run(self, hands, plucks, samples, skip=0):
-        """hands: 6 x 7 x rows, as hands.Hands.motion. Returns (samples - skip) x CHANNELS."""
+    def run(self, hands, plucks, samples, skip=0, film=None):
+        """hands: 6 x 7 x rows, as hands.Hands.motion. Returns (samples - skip) x CHANNELS. `film`: a Film to fill."""
         hands = np.ascontiguousarray(hands, np.float32)
         rows = hands.shape[2]
         if hands.shape[:2] != (6, 7) or rows < samples // HOLD + 2:
@@ -222,7 +237,7 @@ class Engine:
             *[Pluck(p.string, p.start, len(path), Nail(*p.nail), _floats(path)) for p, path in zip(plucks, paths)]
         )
         out = np.zeros((samples - skip, CHANNELS), np.float32)
-        busy = self._lib.engine_run(self._ptr, RATE, samples, skip, _floats(hands), rows, array, len(plucks), _floats(out))
+        busy = self._lib.engine_run(self._ptr, RATE, samples, skip, _floats(hands), rows, array, len(plucks), _floats(out), film)
         if busy < 0:
             raise EngineError("out of memory")
         if not np.isfinite(out[-1]).all():

@@ -13,6 +13,10 @@ Nothing is sampled and nothing is learned. A nail pulls a string aside and lets 
 
 Strings ring because others are played, a loud string goes slightly sharp, and a string can slap the board. None of that is programmed. It follows from the equations.
 
+## The moving picture
+
+`docs/3d/index.html` shows one note in three dimensions, and `docs/physics.gif` is filmed from that page. Both draw numbers taken from the running engine: `python tools/film.py` writes them to `docs/3d/film.js`, and `node tools/gif.js` makes the GIF. The page enlarges the movement so that you can see it and says by how much. Three things are drawn differently from the simulation: the slow sway of the whole qin on its feet (below 100 Hz) is left out, the hands are only a sketch around the nail and the fingertip, and weak waves in the air are shown stronger than they are.
+
 ## What was measured, what was chosen
 
 Everything about the wood comes from dimensions and tables of materials. The result has been compared with published measurements of real qin (Waltham, ISMA 2014).
